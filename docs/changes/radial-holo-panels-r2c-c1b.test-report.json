@@ -1,0 +1,9 @@
+{
+  "records": [
+    { "item": "AC1 Edit 落位（勘误后判据）：RadialWindow.cs HandleHoloClick=2（定义 514/调用 1219）、using WinQuick.Core.Radial=1、HoloPanelView.cs nameof(face)=1；七处 old 逐一 grep 唯一（序号 3/5 守卫行单行各命中 3 次，故按整块含注释匹配才唯一——worker 处理正确），序号 7 按要求跳过未执行。口径勘误：原预期 ≥3 系决策层把 HoloPanelView.cs 的文档引用误算进 RadialWindow.cs 的 grep，实测 2 才是结构上限，绝不为凑数造第三标识符", "command": "grep -c 三项（c1b 任务书 AC1，勘误后）", "durationMs": 5000, "result": "pass" },
+    { "item": "AC2 App 编译 0 警告 0 错误（3.65s）", "command": "dotnet build src/WinQuick.App/WinQuick.App.csproj -c Release --nologo", "durationMs": 60000, "result": "pass" },
+    { "item": "AC3 公式层回归锁：失败 0 通过 13", "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelLayout3DTests --nologo", "durationMs": 30000, "result": "pass" },
+    { "item": "AC4 计划层回归锁：失败 0 通过 7", "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelStackLayoutTests --nologo", "durationMs": 30000, "result": "pass" }
+  ],
+  "summary": { "passed": 4, "failed": 0, "note": "c1b 点击刀=面板堆交互功能齐备的收口：按住记录/抬起一致才派发（沿用轮盘按住可反悔、不启动长按计时器因编辑态不在本批 spec §2-5）、主盘分组行 toggle 展开、快捷盘启动=[原索引]、子盘启动=[父原索引,组内索引] 与轮盘 StepsToRing2 同构（索引一律经 MenuIndex 回 menu.Items 原位，ResidentHost 之下零改动）、盘外=关闭在 c1b 曾被 pressed-is-null 守卫拦成死分支（c1b 审查 P1#1），c1e 旗标分离后真实生效；右键=关闭自 c1b 有效。附带 c1a1 审查 P2：MenuIndex Child 面不可用即抛 + 参数名归因 nameof(face)", "deferred": "点击展开/启动/反悔手感=R3 publish 后用户实测（AGENTS.md §1）" }
+}

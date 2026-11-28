@@ -1,0 +1,7 @@
+{
+  "records": [
+    { "item": "AC1 变更表编译+应用：10 patches applied（应用本身成功；但序号 8 单元格含未转义 ASCII 竖线，分发器内容被截断致页 SyntaxError——根因与修复记 fix2/fix3 变更单）", "command": "node \"C:/Users/22572/.zcode/cli/plugins/cache/dev-sop/dev-sop/1.9.0/scripts/compile-change.mjs\" docs/changes/radial-holo-panels-linkage.md | python -", "durationMs": 10000, "result": "pass" },
+    { "item": "AC2 原型页逻辑自检：当轮 _verify 报「全部通过」实为假绿（工具判红词缺陷，恰证 band6 reviewer P1-2）；fix1 堵假绿后复跑判红；修复链（fix2+fix3）完成后以同命令终验——16 行全绿含 q 系四行（q1/q4/q5/q6 逐档出字 q1:1 q4:1 q5:1 q6:1、q2 阴影=三层偏移四边形、q3 生长插值端点恒等、关联标示渲染无脚本错误）、exit 0（执行时点=fix3 后，决策层复跑）", "command": "node preview/_verify.mjs file:///D:/Work/WinQuick/preview/holo-panels-preview.html", "durationMs": 25000, "result": "pass" }
+  ],
+  "summary": { "passed": 2, "failed": 0, "note": "linkage 轮当轮即因序号 8 截断未达成 AC2，经 fix2/fix3 修复链终验通过；中间态失败全部留档于各轮变更单根因节", "deferred": "AC3 观感挑选——q1..q6 由用户在浏览器实操定档（AGENTS.md §1）" }
+}

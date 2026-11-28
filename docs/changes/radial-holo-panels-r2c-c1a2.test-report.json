@@ -1,0 +1,9 @@
+{
+  "records": [
+    { "item": "AC1 十处 Edit 落位（勘误后判据 ≥10）：_holo 计数=10 与改动清单十处逐行对应（62/453/455/485/1045/1068/1144/1153/1300/1452），expect_after 四串全中；过程事实：原阈值 ≥14 系决策层笔误（十处各含 1 次=结构上限），worker 停报+逐行核验正确，文档两处判据已按裁决订正留档；另注：补跑 dotnet test 触发 Debug 构建属工具行为，AC2 的 Release 构建独立通过未受影响", "command": "grep -c \"_holo\" src/WinQuick.App/Radial/RadialWindow.cs", "durationMs": 5000, "result": "pass" },
+    { "item": "AC2 App 编译 0 警告 0 错误（十处分流 Edit 后；默认 form=轮盘时 _holo 恒 null、全部新分支不进入=既有行为零变化的静态保证）", "command": "dotnet build src/WinQuick.App/WinQuick.App.csproj -c Release --nologo", "durationMs": 90000, "result": "pass" },
+    { "item": "AC3 公式层回归锁不受影响：失败 0 通过 13", "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelLayout3DTests --nologo", "durationMs": 30000, "result": "pass" },
+    { "item": "AC4 计划层回归锁不受影响：失败 0 通过 7", "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelStackLayoutTests --nologo", "durationMs": 30000, "result": "pass" }
+  ],
+  "summary": { "passed": 4, "failed": 0, "note": "c1a2 交付=面板堆渲染分流+防崩短路+hover 高亮+Esc 分层退出；点击展开/启动/右键归 c1b（处理器已留占位注释）；观感与手感待 c1b+R3 publish 后用户实测", "deferred": "端到端交互=用户实测（R3 publish 后）" }
+}

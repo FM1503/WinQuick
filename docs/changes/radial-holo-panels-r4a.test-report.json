@@ -1,0 +1,33 @@
+{
+  "slug": "radial-holo-panels-r4a",
+  "verdict": "pass",
+  "records": [
+    {
+      "item": "Core 编译 0 警告 0 错误（r4d 之后重验；Release）",
+      "command": "dotnet build src/WinQuick.Core/WinQuick.Core.csproj -c Release --nologo",
+      "durationMs": 1100,
+      "result": "pass",
+      "output": "已成功生成。 0 个警告 0 个错误"
+    },
+    {
+      "item": "三组回归锁全绿：HoloMotionTests 9 + PanelLayout3DTests 13 + PanelStackLayoutTests 10，合计 32",
+      "command": "dotnet test tests/WinQuick.Core.Tests --filter \"FullyQualifiedName~HoloMotionTests|FullyQualifiedName~PanelLayout3DTests|FullyQualifiedName~PanelStackLayoutTests\" --nologo",
+      "durationMs": 30000,
+      "result": "pass",
+      "output": "已通过! - 失败: 0，通过: 32，已跳过: 0，总计: 32"
+    },
+    {
+      "item": "expect_after 七条 grep 全 ≥1：PanelLayout3D.LerpQuad=1、PanelLayout3D.ShadowQuads=2、HoloMotion.ParallaxGainAtDepth=2、PanelStackLayout 偏移重载形参=1、DesignTokens.HoloParallaxGain=1、tokens.json holoChildMorphMs=240=1、HoloMotionTests HitResolve_WithShifts_FollowsPanelMovement=1",
+      "command": "grep -cF ×7（PanelLayout3D.cs ×2 / HoloMotion.cs / PanelStackLayout.cs / DesignTokens.cs / design/tokens.json / HoloMotionTests.cs）",
+      "durationMs": 3000,
+      "result": "pass",
+      "output": "1\\n2\\n2\\n1\\n1\\n1\\n1"
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 0,
+    "note": "r4a 落盘于 2026-11-24；本报告为 r4d 之后的重验——HoloMotion.cs 的 ParallaxShift（Y 不乘深度系数）与 EntranceOpacityFrames（入场曲线参数）、PanelStackLayout.cs 的 FitChild、两个新令牌及对应测试属 r4d 追改，详见 docs/changes/radial-holo-panels-r4d.md；补丁应用步骤不可复跑，未列入记录",
+    "deferred": "观感（子盘生长轨迹、视差幅度）此前已登记归用户实测"
+  }
+}

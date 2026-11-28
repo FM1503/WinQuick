@@ -1,0 +1,8 @@
+{
+  "records": [
+    { "item": "AC1 Edit 落位（阈值经 fix5b 勘误为 ≥6 后复判）：RingForm.cs HoloPanels=6（枚举+Parse+IdOf+NameOf+Tagline+Metrics 逐行核对）、HoloPanelView.cs _mainIdx=3、public int MenuIndex=1；九处 old 预检唯一（Dial, 一处用多行 summary 块消歧——worker 处理在界内）", "command": "grep -c 三项（c1a1 验证 AC1，按勘误后阈值）", "durationMs": 5000, "result": "pass" },
+    { "item": "AC2 App 编译 0 警告 0 错误（形态注册+索引映射后；面板堆仍不可达，分流归 c1a2）", "command": "dotnet build src/WinQuick.App/WinQuick.App.csproj -c Release --nologo", "durationMs": 90000, "result": "pass" },
+    { "item": "AC3 计划层回归不受影响：失败 0 通过 7", "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelStackLayoutTests --nologo", "durationMs": 30000, "result": "pass" }
+  ],
+  "summary": { "passed": 3, "failed": 0, "note": "启动链索引缺口（拆分列表行号≠menu.Items 原索引）由决策层勘察发现、本单消灭；错启动路径的风险在编译期归零", "deferred": "端到端启动正确性=R2c 接线后用户实测（ResidentHost 链）" }
+}

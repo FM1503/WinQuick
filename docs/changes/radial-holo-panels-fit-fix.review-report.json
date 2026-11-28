@@ -1,0 +1,14 @@
+{
+  "slug": "radial-holo-panels-fit-fix",
+  "verdict": "pass",
+  "issues": [],
+  "notes": [
+    "#20：HeadBandQuad 的「贴合」定义为外沿逐点落在 ChamferQuad(·,ChamferF) 的边界上——A/B 取盘体上缘两切点、F/C 取左右缘靠上的切点，单测逐点比对（Eps=1e-9）通过。ChamferF 由两处写死的 0.05 收敛为一个常量，盘体与题带同源。f<tHead 的前提在主盘最短档（12 项、30/406≈0.0739>0.05）成立，函数内仍 clamp 到 [0,tHead] 防御。",
+    "#21：StartMorph 初始 Points 与 SetMorphPoints 逐帧都套 ChamferQuad；终形 = ChamferQuad(spec.Outline()) 与 FinishMorph 落下的盘体多边形同一个计算，逐点重合，所以落定那一帧不跳形。FinishMorph 摘多边形的理由改为「1.4 vs 1.0 描边宽度差」与「落影垫色」，与现状一致。",
+    "#22：FitLeft 只动位置不动挑定档常量（qx/EdgeGap 未改）；单测断言收纳后 quick min X ≥ reserveLeft（=6*0.5+2）、主盘↔快捷盘缘距 18 不变、纵向不动；收纳前 minX=−14.238<0 作为可失败对照。BuildPlan 的调用顺序 FitLeft→FitChild 写在注释里（左/右移都会改变子盘相对画布的位置）。",
+    "#23：计划层子盘恒单列、宽 300、行高 30；14 项高度 464<600、13 项 434。标签宽度改按行带实宽（右界取 band[1].X/band[2].X 中较靠里的那条），主盘分组行再让出 ▸ 的 24 单位。RowQuad/ChildRowQuad 的双列列序能力保留并有独立单测（PanelSpec_TwoColumnRowQuad_IndexMapping）。与任务书「每列标签空间约 100 单位」的措辞不一致处已在变更单偏离项 1 登记（按明示的 300 实现）。",
+    "#24：EntranceOpacityFrames、HoloFlickerMs/DipA/DipB、tokens.json 三键全部删除；PlayEntrance 的不透明度单通道走 MotionSplines.FromTo(Root.Opacity→1, HoloEnterMs, HoloEnterEasing)，从当前值起步。全库 grep 残留只剩三条文档说明（HoloMotionTests 类头、HoloPanelView 方法注释、tokens.json 注释）。",
+    "既有单测期望值的变动均因几何变化而非放宽：CenterY 被 ClampPanelCenterY 的下限抬到 227（域为空时下限胜出，函数本轮未改）；子盘宽 300 使右缘夹取对 3 项以内子盘也生效；命中测试的「无偏移必 null」前提在左缘贴住主盘后不再成立，改为「探针在子盘面外 + 偏移后拉回子盘」，判别位由纯几何断言承担。每处都在测试注释里写明原因。",
+    "过程中发现并已恢复一处编辑故障：用 python 正则替换时误删了测试方法签名行与缩进，导致「已编译但断言位置错乱」的假红；逐处复核后已修正，最终 56 项全绿。另记录一条工具级现象（不影响交付）：本机 dotnet 增量构建偶发跳过 CoreCompile（源文件时间戳与输出同秒时），表现为改动不生效——遇到「代码明明改了却跑旧值」先 `dotnet build --no-incremental` 复核。"
+  ]
+}

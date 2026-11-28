@@ -1,0 +1,77 @@
+{
+  "verdict": "pass-with-issues",
+  "issues": [
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.Core/Radial/PanelLayout3D.cs",
+      "line": 27,
+      "dim": "缺陷",
+      "desc": "PerspectiveScale 在 z→CameraFocal(900) 渐近发散、z>900 产生负系数（镜像几何），z=900 恰为除零。与原型 perspScale 逐式同式同坑，且现实调用侧远离奇点：ChildDepth=55，tilt 项 |hw·sin(tilt)| 对现实面板宽 ≤600px 约 ±81，合成深度 ≤136 量级；要越界需 w≈7400px 级病态参数。判定为备注级防御缺口，不阻断；但若 R2 调用侧把窗口坐标/皮肤参数直接喂进 z，缺守卫会成为可达路径。",
+      "suggestion": "不改函数本体（守卫会破坏「与原型逐式一致」契约）：在 XML 注释补一句「有效域 z<900，异常输入由调用侧参数校验拦截」，并要求 R2 接线在 RadialWindow 参数入口做 sanity clamp。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.Core/Radial/PanelLayout3D.cs",
+      "line": 79,
+      "dim": "缺陷",
+      "desc": "ChamferQuad 定义域外的两点行为：① f≥0.5 时相邻角切点交叉、八边形自交——原型 chamferQuad 逐式同行为（无守卫），且原型 chamferF() 恒 ≤0.06，实际不可达，与原型契约下无偏差；② 负 f 处理与原型不一致：JS `if(!f)` 对负 f 为真值走切点计算，C# `if (f <= 0) return quad` 返回恒等——同样是不可达输入档的定义域差异，纯函数语义下 C# 侧更保守合理，但破坏了「非法输入下行为也一致」的强对照宣称。",
+      "suggestion": "在注释中标明有效域「0<f<0.5，f≤0 恒等」即可；若 R2 描边接线把 chamfer 比例令牌化（皮肤可配），应在调用侧夹到 [0,0.5)。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.Core/Radial/PanelLayout3D.cs",
+      "line": 75,
+      "dim": "符合度",
+      "desc": "注释引用不成立：「原型 §3.5 坑表同款」——preview/holo-panels-preview.html 内无「坑表」字样、无 §3.5 编号（全页 grep 仅字号 13.5/版本号 V3.49C 等无关命中）；docs 与 AGENTS.md 亦无 §3.5 坑表（AGENTS.md §3.5 是「观感类改动先做原型」硬流程，非坑表）。该知识真实出处是原型 chamferQuad 上方函数注释（line 372-373「六边形/八边形行带会塌成窄条」）。引用悬空会误导后来者去原型页找不存在的坑表。",
+      "suggestion": "改为「原型 chamferQuad 注释（preview line 372-373）同款，别再踩」；AGENTS.md §3.5 的引用留在测试类头注处（该处引用语义正确，不动）。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.Core/Radial/PanelLayout3D.cs",
+      "line": 39,
+      "dim": "安全性能",
+      "desc": "分配热点：PanelQuad 每次调用分配元组数组 + Vec2[4]，RowBandQuad/ChamferQuad/RowQuadAt 各 1-2 个数组；RowBandQuad 的 Edge 每点 2 次 Lerp（左右列同 t 重复求值，可先算边点再夹 x）。当前规格路线=预计算静止态（spec Q5「静止态保持预计算倾角、无持续动画」），调用发生在展开/换档时刻，帧循环压力可忽略；仅当 R2 接线引入视差每帧重算时构成 GC 压力。判定：R2 再优化即可，本轮不改（保持纯函数与原型逐式对照的可审性优先）。",
+      "suggestion": "R2 接线时用 perf-probe 实测分配率；若热，再考虑 Span 复用或缓存 quad（届时须同步说明与原型语义不变）。"
+    },
+    {
+      "severity": "P2",
+      "file": "tests/WinQuick.Core.Tests/PanelLayout3DTests.cs",
+      "line": 114,
+      "dim": "测试",
+      "desc": "r1 当轮 RowQuadAt_ToolRow 的 Expected 写成「左缘在 t0 处的插值」(q[0].Y+(q[3].Y-q[0].Y)*t0)，而 band[0] 是 x=0.92 列位点：tilt=14 时同一 t 的左缘 y≈201.80、92% 位 y≈209.15，差约 7.3px≫容差 1e-6，断言必红——AC3 在 r1 时点实为「失败 1/通过 12」，非任务书预期全绿。已独立复算定性：实现与原型 rowBandQuad（preview line 331-334、drawBandPath line 325/553/748）逐式一致、无实现缺陷，属测试断言自错；由 r1-fix1 修正并复跑 13/13 绿（fix 本体在 r1-fix1 报告中单独判，此处仅留档）。教训：可失败对照的 Expected 必须从与被断言点同参数路径推导，或先用整数退化形钉死。",
+      "suggestion": "无行动（已修）；留档警示后续数学轮沿用「整数矩形先钉换算、原型参数只做冒烟」的两段式写法。"
+    },
+    {
+      "severity": "P2",
+      "file": "docs/specs/radial-holo-panels.md",
+      "line": 50,
+      "dim": "符合度",
+      "desc": "拍板行按变更表原文应用，内容五要素忠实（第五形态/默认轮盘/不实现任何连接线标示/预计算=产品路线/皮肤基调 M4 白金，且与 §4 Q-A 口径一致；RingForm 现 enum 恰为 Pie/Rounded/Petal/Dial 四种，「第 5 种形态」计数准确）。残留格式瑕疵：变更表 markdown 单元格内的转义反引号 \\`RingForm\\` 被原样写入 spec，渲染为字面反引号而非行内代码，与同文档其余处（如 line 84 的 `RingForm`）风格不一致。纯观感，不影响拍板语义。",
+      "suggestion": "后续任一文档轮顺手把 line 50 的 \\`RingForm\\` 改回反引号行内代码；或流程上在变更表编译期剥离 markdown 转义残留。"
+    }
+  ],
+  "summary": {
+    "p0": 0,
+    "p1": 0,
+    "p2": 6,
+    "checked": [
+      "AC1 变更表编译+应用：通过——compile-change.mjs 为机器应用（patch 脚本 base64 载荷=变更表内容），r1-fix1 rollback 快照还原的 r1 终态与现文件 diff 证明：两新文件全文=变更表 <NEWFILE>，spec 恰一行替换（旧开放问题行→拍板行），rollback 含 created 双文件标记与承诺一致",
+      "AC2 Core 编译 0 error：通过——test-report 记录 + 静态核实：Vec2 为 readonly record struct（值语义断言成立），System.Math/元组/集合表达式均 .NET 常规语法",
+      "AC3 单测 13 全绿：批次终态通过（fix1 复跑 13/13）；r1 时点失败 1/通过 12，红项=测试断言自错非实现错，记 P2-5 留档",
+      "PanelQuad 端点深度符号与原型逐式一致：通过——zR=z−hw·sin(r)、zL=z+hw·sin(r)（preview line 242 vs C# line 37-38）；corners 四元组逐位同（(-hw,-h/2,zL),(hw,-h/2,zR),(hw,h/2,zR),(-hw,h/2,zL)），「正 z=近」「tilt>0 右缘转远」约定两处注释与实现一致",
+      "RowQuad 顶点序 TL,TR,BR,BL 契约：通过——C# corners 序=原型数组字面量序；RowBandQuad 取列 q[0]/q[3] 左、q[1]/q[2] 右与返回序 [Edge(t0,x0),Edge(t0,x1),Edge(t1,x1),Edge(t1,x0)] 与原型 line 333-334 逐点同",
+      "ChamferQuad 八点序逐位一致：通过——8 个 Lerp 对与 f 参与顺序与原型 line 380-381 逐位同；f=0 恒等语义等价（负 f 差异记 P2-2，不可达输入）",
+      "ColsOf >7 双列阈值 / RowsOf 向上取整：通过——与原型 line 359-360 同式；selfCheck line 723 的 colsOf(7/8/14)、rowsOf(14/13) 数值全部被 Theory 四行覆盖且另加 rowsOf(8)=4",
+      "ClampPanelCenterY 与原型 max(ch/2+10, min(590−ch/2,rowY)) 参数化等价：通过——(areaTop=0, areaBottom=600) 代入 C# 式恰=原型式（590=600−10）；测试允许域 [137,463] 由 ch=30+7·30+14=254 推得，与原型子盘 ch 公式（line 544）一致",
+      "RowQuadAt t=(headH+i·rowH)/panelH：通过——与原型 line 508/553/748 逐式；冒烟参数 MAIN_X=355/300、MW=320、8 组 mH=316、x 夹 0.92/0.998 均取自 drawBandPath 实参；单列 [0.03,0.97]/双列 [col*0.5+0.02,(col+1)*0.5-0.02] 归调用方的注释与原型 line 560 一致",
+      "默认值=原型初值承诺兑现：通过——CameraFocal=900=CAMF（line 236）、ChildDepth=55（line 549/740 实参）、MainTiltDeg=14=state.tiltM、ChildTiltDeg=−16=原型 −state.tiltC 的有效喂入值（tiltC 初值 16，line 345/549）",
+      "spec §2-3 拍板行忠实：通过——五要素齐、与 Q-A 口径一致、RingForm 计数核实准确；转义反引号残留记 P2-6",
+      "无任何连接线/标示实现：通过——交付两文件无 band/连接线/光路相关代码，原型 q 族未被搬入",
+      "HitPoly 与原型退化行为一致性：通过——射线奇偶法逐字符同构（含 (yi>y)!==(yj>y) 条件与严格 < 交叉判定），水平边/顶点在射线上的跳过行为等价；除零被条件短路排除",
+      "可失败对照三类覆盖：通过——z 反号（PerspectiveScale 单调+PositiveZ 两条）、顶点序错乱（矩形退化坐标+行带端点贴角+HitPoly 左外对照）、行号错档（fix1 后整数矩形精确钉，r1 时点该档为红项见 P2-5）",
+      "测试与 selfCheck 映射完整性：通过——selfCheck 数学相关六项（perspScale/θ=0 矩形/θ=14 左列高/行带端点/hitPoly/colsOf-rowsOf）逐项落数；chamfer 与 clamp 为超出 selfCheck 的加钉（selfCheck 无此项，数值经独立复算全部正确）；数据类（12=8+4/74 子项）与时序类断言属 App 接线轮范围，不算 r1 缺口",
+      "执行书符合度：通过——全部落盘内容逐字来自执行书变更表（machine-applied），无执行书外改动；preview/_verify.mjs 的工作区改动属前序轮既有、不在本批 patch 载荷内",
+      "分级合规（tier M）：通过——3 文件/2 新建/0 UI 文件/净新增约 250 行单项目（WinQuick.Core+其测试+spec 一行），属规格批准的数学层功能调整，M 判据成立；review-lint fileset 命中均为 git 基线未跟踪的前序流程工件误计入 diff（与 band6 报告同款定性），非本批越权，不计语义问题"
+    ]
+  }
+}

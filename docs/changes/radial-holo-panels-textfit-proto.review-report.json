@@ -1,0 +1,74 @@
+{
+  "verdict": "pass-with-issues",
+  "issues": [
+    {
+      "severity": "P1",
+      "file": "preview/textfit-preview.html",
+      "line": 1732,
+      "dim": "测试",
+      "desc": "a1b 的矩阵容器自检是幽灵项：r4=check(\"a1b\") 被计算，但没有任何 T() 消费 r4（1734/1737 只断言 a1、a3），test-report 37 行里也只有 a1/a3 两条「附加④」。而变更单 §6.1 红线表把「矩阵容器 枚举 53 项全在 .mtx」的 a1b 列写成 53/53，声称这是红线——若 a1b 档有内容绕过 .mtx/matrix()，门仍全绿，文档却报已覆盖。",
+      "suggestion": "补一条 T() 消费 r4（并把账面改为 38），或从 §6.1 表与「a1b 纳入自检」的说法中删去矩阵容器这一格；无消费的 r4 计算也应删掉避免误导。"
+    },
+    {
+      "severity": "P1",
+      "file": "preview/_verify.mjs",
+      "line": 77,
+      "dim": "测试",
+      "desc": "本轮重写的判红行保留的「降级」哨兵实际不可达：selfcheck 容器里的降级文案是「降 级（ratio 近似）」（textfit-preview.html:1340，降与级之间是 ASCII 空格，od 核实），正则 /降级/ 永不命中；真正无空格的「测量降级」只进状态行（html:444），而 failed 只测 r.check 不测状态行。触发条件：Canvas2D ctx 不可用 → 全部字宽走 ratio 近似、验收数字无效，_verify 仍 EXIT=0 判绿——与「测量降级不得静默判绿」的修复声称相反。",
+      "suggestion": "把 html:1340 改成无空格「降级」，或正则改用 /降\\s*级/ 并对 r.status 一并判红。"
+    },
+    {
+      "severity": "P2",
+      "file": "preview/textfit-preview.html",
+      "line": 1658,
+      "dim": "缺陷",
+      "desc": "角差红线在窗口边界上过活：child#18 比值 0.701，距 [0.7,1.4] 下界仅 0.001（md §6.2 自己标注），主盘四行均在 1.378/1.379——换环境（字体度量/亚像素差）该红线会随机翻红，属脆弱断言而非稳定防线。",
+      "suggestion": "查明 child 行比值贴下界的成因并按盘型分别设窗，避免 0.001 余量判线。"
+    },
+    {
+      "severity": "P2",
+      "file": "docs/changes/radial-holo-panels-textfit-proto.md",
+      "line": 194,
+      "dim": "符合度",
+      "desc": "账面仍有残差：§6.3 逐字 v 偏差写 n=31，test-report 实录 n=35（顶/底行加入角差采样后样本数变了，参考项计数没跟着改）。",
+      "suggestion": "§6.3 的 n 与 test-report 对齐。"
+    }
+  ],
+  "summary": {
+    "p0": 0,
+    "p1": 2,
+    "p2": 2,
+    "toolCalls": 12,
+    "coverage": "preview/ 被 gitignore、无 git diff，按第三修复轮声称点核当前实况：③(i) 角差全链（addFlat 采集期读 getComputedStyle 矩阵角 1497-1519、配对 1570-1613、守卫 1635-1642、同号+比值红线 1643-1660）、①a-⑤ 的 R4/LB 接线 1300-1359、矩阵容器枚举 1706-1740、卡片 src 476（负号已在，与 dSdLx 单一真源一致）、_verify.mjs:77 改动、md §6/验证与 test-report 37 行逐项对账；540-1290（布局/渲染主体）与 1-460 未逐行读。四声称核验：① 角差取值真实且全 0 必红——属实（守卫 angNonFlat 与 ratioOK 的 absF*absC>0 双保险，aF 样本 0.66/-0.39/0.99/1.71/-1.96 与 §6.2 表逐值吻合，采集期读矩阵避开恢复渲染后的单位矩阵陷阱）；② a1b 结构自检——①a/①b/①c/②/③/④/⑤ 接线属实，矩阵容器一格为幽灵项（见 P1）；③ 无新 P0——属实；④ 37 账面——§6 与验证小节统一属实，余 §6.3 n 与 a1b 矩阵容器格两处残差。",
+    "unverified": [
+      "a1b 档 873-890 排布数学（均匀推进是否名副其实）未逐式复推，沿上轮未核实项。",
+      "css 侧逆映射（1542-1545 「免减半盘」修正）的数学等价性依赖 §6.4 陈述，未独立复推。"
+    ],
+    "outOfScope": [
+      "GOLD_LOCAL.fit.pass（1621-1623）仍按已废的 angWorst≤0.3/vWorst≤3 口径记值且无断言消费，仅诊断字段留旧口径；1581 行注释「(i) 真贴合（判红）」清单与现行判据不同步（残留文案）。"
+    ]
+  },
+  "fixes": [
+    {
+      "id": "P1①",
+      "file": "preview/textfit-preview.html",
+      "resolution": "r4 接成真实台账行「附加④ a1b 档：全部行内容都在矩阵容器里（枚举 53 项）」，T() 消费；实测 53/53；可失败性证明：临时摘掉 a1b 档 icon@3 容器 class → ❌ 缺 icon@3 / EXIT=1，恢复回绿。自检 37→38 行。"
+    },
+    {
+      "id": "P1②",
+      "file": "preview/_verify.mjs",
+      "resolution": "页面文案改「降级」无空格；_verify 正则改 /降s*级/ 并注释写明带空格是历史坑；加正则自测（无空格+带空格必须命中、反例不得命中）。端到端实测：页面文案临时改回「降 级」→ EXIT=1。"
+    },
+    {
+      "id": "P2①",
+      "file": "docs/changes/radial-holo-panels-textfit-proto.md",
+      "resolution": "§6.3 n=31 → n=35，与 test-report 实录一致。"
+    },
+    {
+      "id": "P2②",
+      "file": "preview/textfit-preview.html",
+      "resolution": "红线区间 [0.7,1.4] 不动；自检输出行旁与变更单 §6.2 注明「跨 DPI/字体环境可能翻红，翻红时查字体回退而非放宽区间」。"
+    }
+  ],
+  "fixApplied": "2026-11-26 四条修复已落（见 §5.4 与 fixes）"
+}

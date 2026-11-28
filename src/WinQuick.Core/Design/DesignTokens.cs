@@ -126,6 +126,11 @@ public sealed record DesignTokens
             ("childArcEasing", Motion.ChildArcEasing),
             ("childSlideEasing", Motion.ChildSlideEasing),
             ("levelShiftEasing", Motion.LevelShiftEasing),
+            // 面板堆三条（r4d 审查 P1）：它们只被 App 侧 HoloPanelView 消费，全部单测都用
+            // new MotionTokens() 默认值 —— 不漏进本表就再也没有一处会去看 JSON 里那份。
+            ("holoEnterEasing", Motion.HoloEnterEasing),
+            ("holoExitEasing", Motion.HoloExitEasing),
+            ("holoExitOpacityEasing", Motion.HoloExitOpacityEasing),
         };
         foreach (var (name, value) in easings)
             if (!MotionTokens.IsValidEasing(value))
@@ -489,7 +494,56 @@ public sealed record MotionTokens
     /// <summary>
     /// 层级位移的缓动曲线。默认与入场的旋转落位同一条（起步快、收尾很缓）。
     /// </summary>
+
     public string LevelShiftEasing { get; init; } = "cubic-bezier(0.16,1,0.3,1)";
+
+    // ---- 面板堆（HoloPanels）动效——r4a，用户拍板 A/B/C/D；取值对照 preview/holo-panels-preview.html ----
+
+    /// <summary>浮现 scaleY 通道总时长（原型 entrancePanels 440ms）。</summary>
+    public int HoloEnterMs { get; init; } = 440;
+
+    /// <summary>浮现的起始纵向压扁度（原型 scaleY 0.02→1，横向不缩——「竖向展开」）。</summary>
+    public double HoloEnterScaleYFrom { get; init; } = 0.02;
+
+    /// <summary>浮现起始不透明度（入场从当前值起步，预备帧取它把整堆压暗——任务 #24 起不再做离散两闪）。</summary>
+    public double HoloEnterOpacityFrom { get; init; } = 0.4;
+
+    public string HoloEnterEasing { get; init; } = "cubic-bezier(0.05,0.7,0.1,1)";
+
+    /// <summary>收散：纵向塌缩 + 淡出（原型 vanishReplay 280ms）。两条通道曲线**不同**：只有 transform 指定了
+    /// (0.7,0,0.84,0)，不透明度走 CSS 默认 ease——见 HoloExitOpacityEasing（r4d 审查修复）。</summary>
+    public int HoloExitMs { get; init; } = 280;
+    public double HoloExitScaleYTo { get; init; } = 0.03;
+    public string HoloExitEasing { get; init; } = "cubic-bezier(0.7,0,0.84,0)";
+
+    /// <summary>收散的不透明度曲线=CSS 默认 ease（cubic-bezier(0.25,0.1,0.25,1)）；
+    /// 原型 vanishReplay 的 opacity 280ms 未指定曲线。与缩放曲线分开取，别图省事合成一条。</summary>
+    public string HoloExitOpacityEasing { get; init; } = "cubic-bezier(0.25,0.1,0.25,1)";
+
+    /// <summary>子盘生长时长（原型 q3 morphChildPoly 240ms，缓动=HoloMotion.EaseOutCubic）。</summary>
+    public int HoloChildMorphMs { get; init; } = 240;
+
+    /// <summary>生长到位后的静置时长（原型 morphChildPoly 到位后 setTimeout(done,120) 才换真盘体）。</summary>
+    public int HoloChildHoldMs { get; init; } = 120;
+
+    /// <summary>视差跟随增益（原型 frame() 的 gain 默认 6 单位；0=关）。方向与幅值在 HoloMotion。</summary>
+    public double HoloParallaxGain { get; init; } = 6;
+
+    /// <summary>矢量三层落影偏移（单位，原型 childShadowQuads 6/12/18；子盘再乘 HoloShadowChildGain——
+    /// 越近投影越大，深度语义一致），每层单独 α 叠加近似高斯。</summary>
+    public double[] HoloShadowOffsets { get; init; } = [6, 12, 18];
+    public double HoloShadowYFactor { get; init; } = 0.8;
+    public double HoloShadowLayerAlpha { get; init; } = 0.10;
+    public double HoloShadowChildGain { get; init; } = 1.5;
+
+    /// <summary>
+    /// 文字贴合（docs/changes/radial-holo-panels-textfit-impl.md，原型 textfit-preview.html 的 a1 档）。
+    /// 开=标签/标题逐字投影贴合面板（近大远小 + 基线扇张）；关=完全退回水平渲染（原有 DrawRows 路径）。
+    /// 为什么要有这个开关：它不是观感参数，而是**回退位**——逐字投影把每行文字拆成 N 个 TextBlock，
+    /// 元素数与测量开销都随标签长度线性增长（实测的代价只在分层窗口里显现），将来若某台机器上
+    /// 出现描字/掉帧，用户一个键就能回到水平渲染，不必等发版。
+    /// </summary>
+    public bool HoloTextFit { get; init; } = true;
 
     public int TopmostReassertMs { get; init; } = 800;
 

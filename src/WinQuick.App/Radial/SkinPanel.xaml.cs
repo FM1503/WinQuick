@@ -92,7 +92,9 @@ public partial class SkinPanel : Window
             }
 
             FormList.Children.Clear();
-            foreach (var form in new[] { RingForm.Pie, RingForm.Rounded, RingForm.Petal, RingForm.Dial })
+            // 第五卡「面板堆」（r3a，docs/specs/radial-holo-panels.md 用户拍板）：行构建/选中态走通用路，
+            // 呈现分流由 RadialWindow.RebuildForSkin 负责；默认仍轮盘（配置不动）。
+            foreach (var form in new[] { RingForm.Pie, RingForm.Rounded, RingForm.Petal, RingForm.Dial, RingForm.HoloPanels })
             {
                 var row = BuildFormRow(form);
                 FormList.Children.Add(row);

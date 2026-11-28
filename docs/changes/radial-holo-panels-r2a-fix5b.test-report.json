@@ -1,0 +1,8 @@
+{
+  "records": [
+    { "item": "AC1 勘误 Edit 全落位：tests/tasks/changes 三文件 154·sR 计数全 0（tasks 期望行为行 L5 由序号 6 真文锚点订正；fix5.md「旧」列历史引用经裁决保持；序号 7 经 worker 实证为决策层计数错的空转、无损坏，序号 8 自勘误「出现两处」→「出现一处」）", "command": "grep -c 154·sR 三文件（fix5b 追加验证）", "durationMs": 5000, "result": "pass" },
+    { "item": "AC2 复算脚本与注释公式逐字一致：148.5151 302.9698 226.1751 201.7755 209.8761，行心复算值 ∈ 断言容差 226.175±0.01，公式链自洽闭环", "command": "node -e（fix5b 验证第二条）", "durationMs": 5000, "result": "pass" },
+    { "item": "AC3 计划层 7 案仍全绿（断言容差全程未动，两轮独立实跑一致）", "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelStackLayoutTests --nologo", "durationMs": 30000, "result": "pass" }
+  ],
+  "summary": { "passed": 3, "failed": 0, "note": "本单同时勘误 c1a1 文档 AC1 阈值 ≥7→≥6（结构上限=6，worker 停报正确）。链审若再遇「154·sR 残留=1」旧判据，以本单全 0 判据为准", "deferred": "无" }
+}

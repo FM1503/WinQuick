@@ -1,0 +1,7 @@
+{
+  "records": [
+    { "item": "AC1 改动落盘核对：grep 命中 24 * _scale 共 4 处（L207 iconPx 既有 + L215/216 Image + L225 Ellipse），裸 Width/Height = 24 残留计数 0；三处 old_string 唯一性先行检查（Image 块两行因缩进锚点撞 2 命中，worker 按授权改上下文整块 Edit——语义未变，处理方式在界内）", "command": "grep -n 24 \\* _scale src/WinQuick.App/Radial/HoloPanelView.cs 与残留计数", "durationMs": 5000, "result": "pass" },
+    { "item": "AC2 App 编译 0 警告 0 错误（Edit 模式返修，无 compile-change 快照；回滚=表中新旧两列互换）", "command": "dotnet build src/WinQuick.App/WinQuick.App.csproj -c Release --nologo", "durationMs": 60000, "result": "pass" }
+  ],
+  "summary": { "passed": 2, "failed": 0, "note": "fix1=r2b 审查 P1 闭环：图标尺寸与位置同一单位系（scale<1 不再压标签）；P2 字号分档与悬停语汇半缺留 R3（用户已确认分拨）", "deferred": "观感归 R2c 接线后用户实测" }
+}

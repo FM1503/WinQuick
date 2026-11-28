@@ -1,0 +1,33 @@
+{
+  "slug": "radial-holo-panels-r4b",
+  "verdict": "pass",
+  "records": [
+    {
+      "item": "AC1 App 编译 0 警告 0 错误（r4d 订正验证链后重验；Release）",
+      "command": "dotnet build src/WinQuick.App/WinQuick.App.csproj -c Release --nologo",
+      "durationMs": 1500,
+      "result": "pass",
+      "output": "已成功生成。 0 个警告 0 个错误"
+    },
+    {
+      "item": "AC2 expect_after 六条 grep 全 =1：AssembleFaces 定义=1、ApplyParallax 定义=1、偏移重载(_plan,_mainShift,_quickShift,_childShift)=1、hv.ApplyParallax 调用=1、hv.StopParallax 调用=1、Build 传 (_tokens.Motion, AnimationsEnabled)=1（r4d 改为方法组）",
+      "command": "grep -cF ×6（HoloPanelView.cs ×3 / RadialWindow.cs ×3）",
+      "durationMs": 3000,
+      "result": "pass",
+      "output": "1\\n1\\n1\\n1\\n1\\n1"
+    },
+    {
+      "item": "AC3/AC4/AC5/AC6 HoloPanelViewTests 全绿（视差与命中同源偏移、按面取偏移、落影增益、双列子盘不出画布；r4d 后 11 条）",
+      "command": "dotnet test tests/WinQuick.Core.Tests --filter HoloPanelViewTests --nologo",
+      "durationMs": 30000,
+      "result": "pass",
+      "output": "已通过! - 失败: 0，通过: 11，已跳过: 0，总计: 11"
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 0,
+    "note": "r4d 订正验证链与 expect_after 后重验",
+    "deferred": "AC7 观感（落影浓度/视差幅度/子盘浮起感）=用户实测；AC5 子盘不出画布的单元侧由 PanelStackLayoutTests「FitChild_」三条覆盖（r4d 修复）"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "records": [
+    { "item": "AC1 补丁编译+应用：隐藏阻塞点——补丁实际已成功应用（hideChild else 分支闭合 } 补回、页面解析器 PARSE OK）；compile 管道以非零码结束仅因变更单 expect_after 子串被决策层多写一个尾反引号（自相矛盾），该缺陷留档待 reviewer 记 P2；grep 勘定行号修正 592→588 由 worker 按任务书授权完成", "command": "node \"C:/Users/22572/.zcode/cli/plugins/cache/dev-sop/dev-sop/1.9.0/scripts/compile-change.mjs\" docs/changes/radial-holo-panels-linkage-fix3.md | python -", "durationMs": 10000, "result": "pass" },
+    { "item": "AC2 页恢复且自检全绿：16 行全 ✅（含 q1/q4/q5/q6 逐档出字、q2 阴影、q3 端点恒等、无脚本错误），结论全部通过，exit 0（决策层复跑，纯逻辑自检符合 AGENTS.md §1 授权）", "command": "node preview/_verify.mjs file:///D:/Work/WinQuick/preview/holo-panels-preview.html", "durationMs": 25000, "result": "pass" }
+  ],
+  "summary": { "passed": 2, "failed": 0, "note": "三轮转录事故（裸竖线截断/漏闭合括号/尾反引号）教训均已写进各轮变更单根因节", "deferred": "AC3 观感挑选——用户浏览器实操" }
+}

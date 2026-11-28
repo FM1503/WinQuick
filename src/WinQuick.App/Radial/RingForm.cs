@@ -8,10 +8,11 @@ namespace WinQuick.App.Radial;
 /// 所以形态由代码实现（这里是纯函数），皮肤/配置只能**选一个 id**。
 /// 用户自己的皮肤文件永远只是数据，不可能带代码进来。
 ///
-/// 本批只做**沿用同一个环形扇区占位**的四种 —— 圆角、花瓣、刻度盘都落在
-/// 原有扇区的角度区间里，所以命中测试与既有的几何不变量原样成立。
-/// 卡片弧与网格（把单元换成矩形、把环换成格子）需要重写命中测试与整套校验规则，
-/// 不在本批（见 docs/M8-skins.md §11）。
+/// 环形四形态（饼/圆角/花瓣/刻度盘）**沿用同一个扇区占位**——都落在原有角度区间里，
+/// 所以命中测试与既有的几何不变量原样成立。
+/// 第五形态「面板堆」（HoloPanels，r3a）是第一个非环形形态：单元换成矩形、环换成面板，
+/// 几何/命中/交互全走 HoloPanelView + PanelStackLayout 独立路径（docs/specs/radial-holo-panels.md）
+/// ——M8 当年「卡片弧/网格需重写规则、不在本批」的预留，以它的名义单独兑现。
 /// </summary>
 public enum RingForm
 {
@@ -26,6 +27,13 @@ public enum RingForm
 
     /// <summary>刻度盘：楔形让出外圈，外圈画 60 条刻度并有一根指向悬停项的指针。</summary>
     Dial,
+
+    /// <summary>
+    /// 全息面板堆（docs/specs/radial-holo-panels.md）：矩形斜倾悬浮面板替代扇区环。
+    /// 第一个「非环形」形态——几何/命中/布局全走 HoloPanelView 独立路径，
+    /// 本枚举项只是形态体系的分流键，Metrics 的扇区参数它一项都不消费。
+    /// </summary>
+    HoloPanels,
 }
 
 /// <summary>形态的 id、显示名与几何参数。</summary>
@@ -37,6 +45,7 @@ public static class RingForms
         "rounded" => RingForm.Rounded,
         "petal" => RingForm.Petal,
         "dial" => RingForm.Dial,
+        "holopanels" => RingForm.HoloPanels,
         _ => RingForm.Pie,
     };
 
@@ -45,6 +54,7 @@ public static class RingForms
         RingForm.Rounded => "rounded",
         RingForm.Petal => "petal",
         RingForm.Dial => "dial",
+        RingForm.HoloPanels => "holopanels",
         _ => "pie",
     };
 
@@ -53,6 +63,7 @@ public static class RingForms
         RingForm.Rounded => "圆角楔形",
         RingForm.Petal => "花瓣",
         RingForm.Dial => "刻度盘",
+        RingForm.HoloPanels => "面板堆",
         _ => "饼形扇区",
     };
 
@@ -61,6 +72,7 @@ public static class RingForms
         RingForm.Rounded => "Fluent 卡片感，四角圆润",
         RingForm.Petal => "八片分离花瓣，片间留空",
         RingForm.Dial => "外圈 60 刻度 + 指针指向悬停项",
+        RingForm.HoloPanels => "SAO 式悬浮面板堆：矩形斜倾面板分层展开",
         _ => "现状：尖角楔形",
     };
 
@@ -78,6 +90,7 @@ public static class RingForms
         RingForm.Rounded => (deadZone, ring1Outer, 22, baseGap),
         RingForm.Petal => (deadZone + 12, ring1Outer, 0, Math.Max(baseGap, 6.0)),
         RingForm.Dial => (deadZone, ring1Outer * 0.88, 0, baseGap),
+        RingForm.HoloPanels => (deadZone, ring1Outer, 0, baseGap), // 面板堆不消费扇区参数：给默认值仅为让 Metrics 保持全函数（分流实体在 HoloPanelView）
         _ => (deadZone, ring1Outer, 0, baseGap),
     };
 

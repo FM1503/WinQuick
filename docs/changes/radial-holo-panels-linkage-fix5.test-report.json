@@ -1,0 +1,7 @@
+{
+  "records": [
+    { "item": "AC1 变更表编译+应用：6 patches applied（行 6 有 +1 行号漂移——289 行为空行、let morphGen=0 实际在 290，worker 按任务书授权仅改行号数字未动内容，其余五条零漂移；expect_after 四串命中）", "command": "node \"C:/Users/22572/.zcode/cli/plugins/cache/dev-sop/dev-sop/1.9.0/scripts/compile-change.mjs\" docs/changes/radial-holo-panels-linkage-fix5.md | python -", "durationMs": 10000, "result": "pass" },
+    { "item": "AC2 页全绿且含 z 序断言：17 行全 ✅——新增「q3 落定 z 序：本体插到首个子行命中层之前」通过（placeBodyUnderRows 独立纯函数 + done 时刻查询，堵死 fix4 复审 P0 的时序死代码）；q 系其余断言不受影响；结论全部通过 exit 0", "command": "node preview/_verify.mjs file:///D:/Work/WinQuick/preview/holo-panels-preview.html", "durationMs": 25000, "result": "pass" }
+  ],
+  "summary": { "passed": 2, "failed": 0, "note": "fix5=fix4 复审 fail（P0 z 序死代码/P1 令牌覆盖不全/P2 空行位移与 z 序断言缺失）的第一轮整改；机判下限已过", "deferred": "AC3 q3 实操回归——用户浏览器：切 q3 等落定→悬停/点击子项；换档 q2/切现状轮盘/Esc 收起各一次无鬼影" }
+}

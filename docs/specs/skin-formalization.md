@@ -1,6 +1,6 @@
 ---
 slug: skin-formalization
-status: draft
+status: approved
 code-files: src/WinQuick.App/Radial/SettingsPanel.xaml, src/WinQuick.App/Radial/SettingsPanel.xaml.cs, src/WinQuick.App/Radial/SkinPanel.xaml, src/WinQuick.App/Radial/SkinPanel.xaml.cs, src/WinQuick.App/Design/TokenResources.cs, src/WinQuick.Core/Design/DesignTokens.cs, design/tokens.json, design/skins.json, src/WinQuick.App/Design/TokenStore.cs, src/WinQuick.App/Design/SystemThemeWatcher.cs, tests/WinQuick.Core.Tests/SkinContrastTests.cs
 ---
 

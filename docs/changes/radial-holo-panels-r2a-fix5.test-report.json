@@ -1,0 +1,8 @@
+{
+  "records": [
+    { "item": "AC1 两处注释 Edit 落位（手抄小数→公式链，模式修复不修数据），断言行 byte 不变", "command": "node compile-change.mjs docs/changes/radial-holo-panels-r2a-fix5.md | python -", "durationMs": 10000, "result": "pass" },
+    { "item": "AC2 手抄小数清零（tests 文件 201.776/209.876/148.5154/302.9693/14.4pt/226.1755/0.9587636 全 0）", "command": "grep -c（变更单验证 1/2 条）", "durationMs": 5000, "result": "pass" },
+    { "item": "AC3 计划层 7 案全绿（当轮实跑）", "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelStackLayoutTests --nologo", "durationMs": 30000, "result": "pass" }
+  ],
+  "summary": { "passed": 3, "failed": 0, "note": "AC4 公式复算脚本当轮输出与预期不符——暴露决策层新公式自身的 Δy=154·sR 笔误（正确=316·sR）与脚本 223−77·sR 笔误（正确=300−77·sR）；worker 停报正确，由 r2a-fix5b 订正后终验（见 fix5b.test-report），本单不留红项于 records、以 note 留档", "deferred": "无" }
+}

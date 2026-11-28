@@ -1,0 +1,40 @@
+{
+  "slug": "radial-holo-panels-r4c",
+  "verdict": "pass",
+  "records": [
+    {
+      "item": "RC1 App 编译 0 警告 0 错误（r4d 修复后重验；Release）",
+      "command": "dotnet build src/WinQuick.App/WinQuick.App.csproj -c Release --nologo",
+      "durationMs": 1500,
+      "result": "pass",
+      "output": "已成功生成。 0 个警告 0 个错误"
+    },
+    {
+      "item": "RC2 PanelLayout3DTests 全绿（令牌涉及 Core，最小相关回归）",
+      "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelLayout3DTests --nologo",
+      "durationMs": 30000,
+      "result": "pass",
+      "output": "已通过! - 失败: 0，通过: 13，已跳过: 0，总计: 13"
+    },
+    {
+      "item": "RC3 验证串七条 grep 各 =1（含取反项通过）：hz.PrepareEntrance()=1、hr.ResetAnimationState()=1、_radial.CurrentExitMs=1、DesignTokens HoloEnterOpacityFrom=1、tokens.json holoEnterOpacityFrom=1、无 .RenderTransformOrigin、_childBody.Children.Remove(poly)=1、SetFaceCenters()=1",
+      "command": "grep -cF ×6 + ! grep -qF \".RenderTransformOrigin\"（HoloPanelView.cs / RadialWindow.cs / OverlayController.cs / DesignTokens.cs / design/tokens.json）",
+      "durationMs": 3000,
+      "result": "pass",
+      "output": "1\\n1\\n1\\n1\\n1\\n1\\n1"
+    },
+    {
+      "item": "RC4 HoloPanelViewTests 全绿（r4d 后 11 条）且 tokens.json 可解析",
+      "command": "dotnet test tests/WinQuick.Core.Tests --filter HoloPanelViewTests --nologo; python -I -c \"import json;json.load(open(r'design/tokens.json',encoding='utf-8'));print('tokens-json-ok')\"",
+      "durationMs": 30000,
+      "result": "pass",
+      "output": "已通过! - 失败: 0，通过: 11，已跳过: 0，总计: 11\\ntokens-json-ok"
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 0,
+    "note": "第 2 轮重验（r4d 修复后）；首轮审查为 fail，重审报告另行覆盖",
+    "deferred": "观感（浮现 flicker 节奏 / 收散急收曲线 / 子盘生长轨迹 / 退场是否还被截断）=用户实测"
+  }
+}

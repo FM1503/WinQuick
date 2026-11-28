@@ -1,0 +1,56 @@
+{
+  "verdict": "pass-with-issues",
+  "issues": [
+    {
+      "severity": "P1",
+      "file": "src/WinQuick.App/Radial/HoloPanelView.cs",
+      "line": 215,
+      "dim": "缺陷",
+      "desc": "图标尺寸未乘 _scale，违反单位系契约。Image 的 Width=24/Height=24（L215-216）与缺位兜底 Ellipse 的 Width=24/Height=24（L225）是固定 24 DIP，而其定位走 S() 单位系（L218/L226 的 midY-12 是单位半高）：类头 L18 明示「单位系=原型 stack 860×600，视图只乘 scale=窗口高/600」，AddText（L284）也兑现「字号/宽度乘 scale 一处收口」。scale≠1 时图标显示尺寸与行带脱钩——如 scale≈0.5：图标占位 band[0].X+8 DIP≈(band[0].X+8)/0.5 单位起、宽 24 DIP≈48 单位，直接压过 L235 起于 band[0].X+38 单位的 label；scale≈1.75 时图标又缩在行带里偏小。该段位于变更单 <NEWFILE> cell 的截断点（payload 止于 \"Width\"，基线已核对到 L215 与 payload 逐字节一致、且 payload 的 `\\n        =\\n` 断行在交付中被修正为 `=>`，属必要语法修复）之后，是 worker Write 续写区、决策层未逐值核过的地带；内在一致性（S() 单位定位 + 定值尺寸）足以定其为缺陷而非规格本意。",
+      "suggestion": "L215-216 改 Width = 24 * _scale, Height = 24 * _scale；L225 Ellipse 同步乘 _scale（或加一个私有助手 SSize(units) 收口尺寸换算，与 S() 点位对称）。改后重跑 dotnet build。R2c 接线前必须修，否则窗口高≠600 时首屏即可见叠字。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.App/Radial/HoloPanelView.cs",
+      "line": 236,
+      "dim": "符合度",
+      "desc": "快捷盘/子盘行标签与主盘同用 15 字号、MaxWidth 150（单一 DrawPanel 全 face 共用），原型 flat 档分三档：主 FS(13)=15（preview L512、L370 m4+2 规则）、快捷 FS(12.5)=14.5（L527）、子 FS(12)=14 且 maxw 132（L566）。层级观感与原型不一致。该统一写法在决策层 payload 已核实区（L215 之前）内，非 worker 私自发挥，故降为 P2 提醒项。",
+      "suggestion": "DrawPanel 增加 labelPx/maxw 按 face 分档（15/150、14.5/150、14/132），或登记为有意偏离交 R3 令牌化时用户实操定夺。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.App/Radial/HoloPanelView.cs",
+      "line": 256,
+      "dim": "缺陷",
+      "desc": "悬停视觉语汇只做了原型的一半：ApplyHover 仅换行带 fill、文字色/字重（对应原型 syncCursors 的 pal.hov 与 .row.hov .tx 700），但原型 hover 行还叠加 accent 描边 stroke-width 2（L578-584 先清零再对命中行 setAttribute stroke pal.accent）且图标圆底色换 --accent2（L97 .row.hov .gl）。当前实现 hover 行的「亮棒/描边」与图标反馈缺失。原型级实现可接受，属观感欠账非功能错误。",
+      "suggestion": "行 fill Polygon 补 Stroke/StrokeThickness 联动（_rowFills 记录对应图标引用后可一并换色），或在变更单/R3 清单登记该两项观感欠账。"
+    },
+    {
+      "severity": "P2",
+      "file": "docs/changes/radial-holo-panels-r2b.md",
+      "line": 32,
+      "dim": "测试",
+      "desc": "r2b 无 test-report.json 落盘（docs/changes 下仅 r2b.md 与 r2b.rollback.json）。「渲染层不写单测、靠编译+用户实测」确为决策层知情裁定（本次委派与变更单「验证」节均体现，且无要求补测），但项目惯例是 test-report 先于 review-report 落盘（r1/r2a/band6/linkage 各轮均有），本轮审查时该裁定尚无书面记录，证据链未闭合。",
+      "suggestion": "审查后补 docs/changes/radial-holo-panels-r2b.test-report.json：记 dotnet build 输出（审查员已复跑：已成功生成，0 警告 0 错误）+ 无单测豁免理由与出处，闭环归档。"
+    }
+  ],
+  "summary": {
+    "p0": 0,
+    "p1": 1,
+    "p2": 3,
+    "checked": [
+      "几何唯一真源：通过——HitTest 逆变换正确（screen/scale→单位系后交 PanelStackHit.Resolve，L102-103）；面板轮廓/题带/行带/切角/双列列序全部取 PanelStackPlan/PanelLayout3D 输出（L183-194、L247-253），BuildPlan 仅传条数与行号（L172-178），渲染层无自算角度/自算面板坐标的第二次真源；题带 t=HeadHeight/spec.Height 与原型 headBand(q,0,HEAD/ph,0.012,0.988) 逐式一致（html L374-377）",
+      "三条红线注释在位：通过——L22-25 三列齐全；全文 grep 无 Effect/DropShadow/位图阴影/连接线/编辑态代码，无规格未授权功能蔓延",
+      "单位系 860×600 一致性：部分不通过——root.Width=860*h/600（L92）✓、_scale=h/600 为 double 除法（StackHeightUnits const double）✓、860*windowHeight/600 双精度无溢出截断 ✓、AddText 字号/MaxWidth/点位统一乘 scale ✓；唯 Image/Ellipse 尺寸 24 未乘 scale → P1",
+      "M4 常量逐值对照原型挑定档：通过——PanelFill #EEF1F5=--p1、PanelStroke D9#a9b4c3=--line、HeadFill D9#CDD5E1 与 HeadStroke #B9C2CF=L376-377、Text #2F3743=--text、Title #47505E=L107、Sub #7E8896=L108、HoverFill E0#4A9DEC=L113(0.88)、IconCircle #8B93A3=L96、Chamfer 0.05=L384、题带 12.5/Bold=FS(10.5)/700、正文 15=FS(13)/600、▸ 11 号@band[1].X-16=L513、(355,300,600)=MAIN_X/QUICK_X 派生/stack 860×600=L134/L387，均命中挑定档；快捷/子盘字号档差记 P2",
+      "ApplyHover 正确性：通过——_rowMap 元素类型 (PanelFace,int) 与 _hover (PanelFace,int)? 解包后同型，== 走 ValueTuple 值相等；Rebuild L150-153 三表同步清空重建、每行各 append 一次三表等长，ApplyHover 遍历全部行先清后染，无跨面板/跨重建悬停残留",
+      "RowQuadFor 越界：通过——L192 双保险 i<items.Count && i<spec.Count，且 plan 与各 list 同源等长构造（L174-177、L159-160），index 恒在计划层行数内",
+      "iconPx 小尺度异常：通过——scale<0.02 时 iconPx=0，ShellIcons.GetScaled L50 对 targetPx<=0 返回 null，自然落入 Ellipse 首字兜底，无取图异常",
+      "ItemAt 与 OpenChild 状态一致性：通过——Child 路径经 _childParent is {} p 判空回落 null；hit 索引来自同帧 _plan，单线程 UI 内 ItemAt/HitTest 间无重建窗口；跨帧持 hit 复用由 R2c 契约负责（本批无调用方，grep 证实新文件未被引用）",
+      "安全与性能（原型级）：通过——每帧重建否决注释兑现（L147、L255 悬停仅改属性）；Rebuild 复用 Root、集合整体替换无泄漏；brush 全 Frozen 静态共享；无静态事件",
+      "测试质量：渲染层无单测为决策层知情裁定（非遗漏），R2b 不补测；但 test-report 未落盘记 P2。编译门已由审查员复跑核实：dotnet build Release 成功、0 警告 0 错误",
+      "变更单基线核对：交付文件与 compile-change payload 截断前逐字节一致（唯一差异为 payload 自身 `=\\n` 断行的必要 `=>` 语法修复）；expect_after 四条子串全中；rollback.json created 标记与「新文件未被引用、行为零变化」影响面声明属实",
+      "分级合规（tier M）：通过——单项目内功能批次、1 文件、无越界新建功能面；review-lint 90 条 fileset violations 均为此前 r1/r2a 系列未提交轮次的脏工作区累计（mtime 证据：preview/_verify.mjs 11:13、Core 两文件 12:25/12:40，均早于 r2b 时间窗 13:03-13:16；本仓库按版本粒度提交的既有惯例），不属 R2b 越界，无 linecap/placeholder/verify 违规"
+    ]
+  }
+}

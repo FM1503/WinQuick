@@ -1,0 +1,32 @@
+{
+  "slug": "radial-holo-panels-r4a",
+  "date": "2026-11-25",
+  "tier": "M",
+  "review": "quick",
+  "dimensions": ["符合度", "缺陷", "安全性能", "测试", "分级合规"],
+  "verdict": "pass-with-issues",
+  "issues": [
+    {
+      "severity": "P2",
+      "file": "tests/WinQuick.Core.Tests/HoloMotionTests.cs",
+      "line": 15,
+      "dim": "测试",
+      "desc": "变更单验证栏钉「HoloMotionTests 9、合计 32 全绿」，test-report 亦按 9/32 记录；但该单交付的测试文件本身只有 7 个 [Fact]（当前叠改后仍为 7，其余两组直数 13+10 合计 30）。计数与实存回归锁不符：按报告验收会以为有一组不存在的锁在把关（浮现两闪帧表的锁已随后续任务 #24 整体删除，报告未刷新）。",
+      "suggestion": "以实存 [Fact] 数修订本单验证预期与 test-report 计数，或注明计数随任务 #24 删除后的现值；无需补代码。"
+    }
+  ],
+  "summary": {
+    "p0": 0,
+    "p1": 0,
+    "p2": 1,
+    "toolCalls": 11,
+    "coverage": "审了 changed-files 六文件的当前实现中属于 r4a 交付面的部分：HoloMotion.ParallaxShift/ParallaxGainAtDepth/EaseOutCubic、PanelLayout3D.LerpQuad/ShadowQuads/RowQuadAt 修正行、PanelStackHit.Resolve 偏移重载（对照回滚快照确认三参旧序 Child→Quick→Main 与行为逐点不变）、DesignTokens.MotionTokens 与 tokens.json motion 段 holo 键逐一同值且经 CaseInsensitive 反序列化映射成立、HoloMotionTests 现存锁的真实性（断言均含实值，非恒真）、expect_after 七串全中、App 侧仅直读 HoloPanelView 确认渲染/命中消费同一份 shift 变量。EntranceOpacityFrames 与 flicker 三令牌已被后续任务 #24 删除（用户拍板改平滑淡入），视差 Y 不乘 k 为 r4d 审查修复——两处均属后续单职责，不计入本单缺陷。",
+    "unverified": [
+      "test-report 的「合计 32 通过」未复跑核实（只直数了 HoloMotionTests=7，另两组沿用其 13/10 自报），存在报告相对任务 #24 删测后未刷新的可能。",
+      "视差公式最终形态（X 乘 k、Y 不乘）与原型 preview/holo-panels-preview.html frame() 原文的一致性属 r4d 审断范围，本次未对照原型。"
+    ],
+    "outOfScope": [
+      "被任务 #24 删除的 EntranceOpacityFrames 在 r4a 交付形态下对 flickerMs>totalMs 的错配令牌会产出 AtMs 非升序的关键帧表（现令牌 200<440 不触发）；函数已不存在，仅留档。"
+    ]
+  }
+}

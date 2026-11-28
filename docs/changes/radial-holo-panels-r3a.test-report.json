@@ -1,0 +1,42 @@
+{
+  "slug": "radial-holo-panels-r3a",
+  "verdict": "pass",
+  "records": [
+    {
+      "item": "AC1 App 编译 0 警告 0 错误（Release；2026-11-24 执行，与 r4b 第 1 步同源码状态复用结果）",
+      "command": "dotnet build src/WinQuick.App/WinQuick.App.csproj -c Release --nologo",
+      "durationMs": 60000,
+      "result": "pass"
+    },
+    {
+      "item": "AC2 公式层回归锁：失败 0 通过 13（2026-11-24 执行，复用 r4b 第 3 步同源码状态结果）",
+      "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelLayout3DTests --nologo",
+      "durationMs": 30000,
+      "result": "pass"
+    },
+    {
+      "item": "AC3 计划层回归锁：失败 0 通过 7（2026-11-24 执行，复用 r4b 第 3 步同源码状态结果）",
+      "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelStackLayoutTests --nologo",
+      "durationMs": 30000,
+      "result": "pass"
+    },
+    {
+      "item": "AC4 皮肤面板形态入口：grep 'RingForm.HoloPanels' src/WinQuick.App/Radial/SkinPanel.xaml.cs = 1（与任务书预期一致）",
+      "command": "grep -c \"RingForm.HoloPanels\" src/WinQuick.App/Radial/SkinPanel.xaml.cs",
+      "durationMs": 5000,
+      "result": "pass"
+    },
+    {
+      "item": "AC5 皮肤面板旧文案清除：grep '四种形态共用同一套角度区间' src/WinQuick.App/Radial/SkinPanel.xaml = 0——计数 0=旧文案已清除，grep 退出码 1 属预期语义，判定以计数值为准（与任务书预期 0 一致）",
+      "command": "grep -c \"四种形态共用同一套角度区间\" src/WinQuick.App/Radial/SkinPanel.xaml",
+      "durationMs": 5000,
+      "result": "pass"
+    }
+  ],
+  "summary": {
+    "passed": 5,
+    "failed": 0,
+    "note": "r3a 为皮肤面板四种形态入口接入（HoloPanels 枚举已进 SkinPanel 形态列表，xaml 里「四种形态共用同一套角度区间」的旧适用范围文案已随第五形态移除）。build/test 复用 2026-11-24 同一源码状态的执行结果，未重复跑",
+    "deferred": "形态切换观感与面板堆入口手感=用户实测（R3 publish 后）"
+  }
+}

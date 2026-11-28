@@ -1,0 +1,39 @@
+{
+  "verdict": "pass-with-issues",
+  "issues": [
+    {
+      "severity": "P1",
+      "file": "src/WinQuick.App/Radial/RadialWindow.cs",
+      "line": 518,
+      "dim": "缺陷",
+      "desc": "「盘外=关闭」语义在左键路径不可达（本单方法头注释与 test-report「盘外/右键=DismissRequested」的声称均未落地）：PanelStackHit.Resolve 对盘外返回 null，故按下盘外 _holoPressed=null；HandleHoloClick 顶部 `if (pressed is null || released != pressed) return;` 先把 null==null 拦回，导致 520-524 行的 `released is not { } hit → DismissRequested` 分支是死代码——按下盘外+抬起盘外（轮盘路径的同构场景走 HandleLeftUp→HandleClick→HitZone.Outside→Dismiss，_pressed 恒为非 null HitResult 所以能通过）在面板堆里毫无反应。这不是「刻意防误关」而是守卫顺序错误：防误关只需拦「按下有落点而抬起无」与「按下无落点而抬起有」两种不等情形，等值双 null 恰是与轮盘对齐应关闭的情形。用户可稳定触发：面板堆态点窗口空白（面板堆只占画布中部横带，四角与上下留白面积大）不关闭，与轮盘习惯及本单自述注释冲突。",
+      "suggestion": "引入独立「已按下」标志与等值判定分离：OnMouseLeftDown holo 分支置 `_holoDown = true`（同时记录 _holoPressed）；HandleHoloClick 改为 `if (!_holoDown) return; _holoDown = false; if (released != pressed) return;` —— 可空元组相等比较对 null==null 为 true，天然放行盘外按下+盘外抬起进入既有 Dismiss 分支，而 null≠非null 仍反悔，无需再写 `pressed is null` 前置拦截。若决策层裁定「盘外左键刻意不关」，则必须同步删除 520-524 死分支并修正方法注释/test-report 的「盘外=关闭」表述，二选一不可并存。"
+    },
+    {
+      "severity": "P1",
+      "file": "src/WinQuick.App/Radial/RadialWindow.cs",
+      "line": 924,
+      "dim": "符合度",
+      "desc": "c1a2 审查 P2（RadialWindow.cs:865 条目）明文登记的收口要求——「ResetInteraction()/Park 路径对 _holo 调 ResetInteraction()」——未进本单清单也未落地：RadialWindow.ResetInteraction（921-925）与 Park（878-879）仍只复位 _view，HoloPanelView.ResetInteraction（清 _childParent/_hover 并 Rebuild）在终态全链零调用。c1a2 时该风险因 OpenChild 无人调而「暂为理论」，本单把 OpenChild 接线后风险即坐实：子盘展开态下用右键或点空白（未来修复后）或失焦关闭覆盖层→Park→再次唤出，上次展开的子盘与旧 hover 高亮原样残留（窗口实例复用、_holo 不重建），与轮盘 park 时 CollapseChildArcImmediate 收起子弧的契约直接不一致。附带 test-report（c1d 单）note「OpenChild/ResetInteraction 零调用的 c1b 待办已在点击刀接线」为不实闭合。",
+      "suggestion": "RadialWindow.ResetInteraction 顶部加 `if (_holo is { } h) { h.ResetInteraction(); return; }`（或并列调用，_view 侧保持原样）；同处一并清 `_holoPressed = null`，防 Park 中断键后残留按下态（当前抬起事件被吞时 _holoPressed 也会悬置到下一次点击，被等值校验自然拦截，属次级）。改动小、单文件，走 fix 刀登记。"
+    }
+  ],
+  "summary": {
+    "p0": 0,
+    "p1": 2,
+    "p2": 0,
+    "checked": [
+      "AC1 八处 old/new 终态逐块命中（生效 7 处+序号 7 锚点确认未执行）：通过——表 1-6/8 逐字对位（16 行 using、65-67 字段、1203-1208 Down、1217-1221 Up、1367-1373 RightDown、510-542 HandleHoloClick、HoloPanelView.cs 78-86 文档+nameof(face)）；grep HandleHoloClick=2/using=1/nameof(face)=1，与勘误后口径一致",
+      "AC2 编译复跑 0 警告 0 错误（本次审查复跑 1.61s）：通过",
+      "AC3/AC4 13/7 已由两单 test-report 登记（本单改动不触 Core 数学层，未复跑测试）：采信登记，通过",
+      "占位残留：通过——「归 c1b」grep=0；「c1b 接点击」仅剩 OnMouseMove 上下文说明，非占位",
+      "Main toggle→OpenChild→SetHover 时序：通过——Rebuild 先于 SetHover 同步完成，命中新 _rowMap；CloseChild 后已收起行保持高亮与轮盘 HandleClick 组扇区分支（NavigateTo+SetHover(hit.Index)）同构；Rebuild 内 ApplyHover 读旧 _hover 只可能全不命中（元组相等比较），无害",
+      "MenuIndex 越界链：通过——hit.Index 由 PanelStackHit 按 plan 行带循环产生，plan 计数即 _main/_quick/子列表实时 Count，DrawPanel 与 Resolve 同源同数；Main 面只含分组项，Child 守卫 `when hv.ChildParentIndex is { } p` 兜住理论过期态；payload=[MenuIndex(Main,p), 组内 Index] 与轮盘 StepsToRing2 同构",
+      "反悔校验（同项才派发）：通过但见 P1——非对称 null 处理吞掉盘外等值关闭",
+      "右键=即关 vs spec：通过——编辑态不在本批（spec §2-5）且 HoloPanelView 红线三声明分流层负责，单内注释与终态注释一致，「右键不承担返回，收子盘走左键再点或 Esc」自洽（Esc 分层在 HandleEscape holo 分支保留）",
+      "tier M 判据合规（第五维）：通过——2 文件均在该单 changed-files、无新建、无 UI 文件、无接口/依赖变更；HoloPanelView.cs 系 c1a1 既有",
+      "执行书符合度（第六维）：通过——终态改动逐块可指回 8 处清单，未见清单外私改痕迹",
+      "链上已留档事实不重复报：HasValue 裁定、≥3→2 口径勘误、CS0136 过程均未计入"
+    ]
+  }
+}

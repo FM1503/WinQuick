@@ -1,0 +1,78 @@
+{
+  "verdict": "pass-with-issues",
+  "issues": [
+    {
+      "severity": "P1",
+      "file": "src/WinQuick.App/Radial/RadialWindow.cs",
+      "line": 338,
+      "dim": "缺陷",
+      "desc": "ApplyMenuCore 的 holo 分支丢弃 editMode 参数（`_editMode = mode` 的赋值在 348 行、位于 return 之后），造成用户可触发的编辑态悬空卡死链：①轮盘态进编辑（长按→1241 SetEditMode(true)，或打开设置/皮肤面板→OverlayController:1005/1058）使 _editMode=true；②皮肤面板切形态=面板堆→RebuildForSkin holo 入口不清该标志；③关闭覆盖层时 controller 的 `_radial.SetEditMode(false)`（OverlayController:895）因 _editMode==true 不命中相等守卫→ApplyMenu→holo 分支直接返回，_editMode 永远卡在 true；④切回轮盘形态→RebuildForSkin 出栈分支→ApplyMenu→RadialRingView.Build(editMode:true)——用户从未请求编辑态，轮盘却带「＋」扇区与拖拽语义出现。反向同理：holo 态 SetEditMode(true) 被静默吞掉，上层控制器与窗口状态不一致。附带：holo 态每次 SetEditMode 翻转都白付一次整面板堆重建（children 清空+ShellIcons 重取）。层级参数无此问题（NavigateTo/HandleClick 在 holo 态均不可达，OnKeyDown 只处理 Esc）。",
+      "suggestion": "holo 分支加一行 `if (editMode is { } mode) _editMode = mode;`（只记账不建轮盘树）；或在 SetEditMode 顶部对 _form==HoloPanels 只更新 _editMode、跳过 ApplyMenu 重建，一并消除重复建树。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.App/Radial/RadialWindow.cs",
+      "line": 447,
+      "dim": "缺陷",
+      "desc": "`SurfaceOps.MenuRebuild(swapped: true)` 硬编码失实：RadialRingView.Root 是 Canvas（RadialRingVisual.cs:142）且 Content 恒等于 _view.Root，ApplyHoloCore 的 `reuse: Content as Canvas` 必然命中同一实例，`Content = holo.Root` 是等值 SetValue，窗口级布局 swap 并未发生——虚增 --flicker-probe 的 _contentSwap 计数（轮盘路径 376 行是 ReferenceEquals 真值数出来，本处却硬编码）。同源问题：59-61 与 1299/1300 注释「GetPosition(_view.Root) 对已分离视觉树会抛」的防崩理由不成立——画布被复用，_view.Root 从未脱离视觉树；短路的真实作用是防止轮盘命中/交互逻辑对孤儿扇区元素空转。行为安全但注释是错的，会把 c1b 引向错误心智模型。",
+      "suggestion": "改为 `swapped: !ReferenceEquals(Content, holo.Root)`（与 376 同契约）；修订 _holo 字段与处理器注释的防崩理由表述。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.App/Radial/RadialWindow.cs",
+      "line": 1070,
+      "dim": "缺陷",
+      "desc": "holo 分流态 _lastPointer 全程不清：ApplyMenuCore/RebuildForSkin 的 holo 入口不设 null，OnMouseLeave holo 分支（1070）return 在 `_lastPointer = null`（1074）之前。切栈瞬间的旧轮盘画布坐标残留，_pointerPoll 每 25ms 的 EvaluateHover（1090）据此对分离的扇区元素跑 HitTest+ApplyHighlight，一次性鼓形动画在孤儿树上挂 CompositionTarget.Rendering 回调直至播完——绕开了 351-356 注释明文的『丢树前先摘逐帧回调』契约（本刀 holo 入口不调 _view.ResetInteraction()）。切回轮盘无脏高亮（380 行会清），驻留 holo 期间为不可见的空转。",
+      "suggestion": "进 holo 时（RebuildForSkin 入口与 ApplyHoloCore 调用前）置 `_lastPointer = null` 并考虑 `_view.ResetInteraction()`；或在 _pointerPoll.Tick / EvaluateHover 顶部对 `_holo is not null` 短路。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.App/Radial/RadialWindow.cs",
+      "line": 336,
+      "dim": "符合度",
+      "desc": "『入场动效本刀刻意留白』与实况有偏差：因画布同对象复用，_transform（scale+rotate，含 RenderTransformOrigin 0.5,0.5）与 Root.Opacity 一直挂在 holo 画布上，覆盖层每次唤出/隐藏时 PrepareEntrance/PlayEntrance/PlayExit/ResetForDormancy 的轮盘式旋转缩放动画会直接整体作用于面板堆——面板会跟着轮盘的转进曲线旋转入场，而非 spec Q2 的竖向浮现。不崩、观感可辩，但与变更单『不做半套动画』的边界不符，且切 holo 时若退场 HoldEnd 残留（holo 路径不走 364 行 ResetAnimationState），面板堆会从上次退场的缩放态起步。",
+      "suggestion": "若接受『轮盘窗口级动画顺带罩住 holo』则在变更单/注释登记该实况；否则 holo 入口调一次 ResetAnimationState() 并把 holo 期间的 entrance 通道空转掉。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.App/Radial/RadialWindow.cs",
+      "line": 456,
+      "dim": "符合度",
+      "desc": "路径惯例不一致两处：①RebuildForSkin 出 holo 分支 `ApplyMenu(_menu); return;` 未调 EnsureToolWindowStyle()（holo 入口 446、就地换材质 468、重建兜底 473 都调）；②ApplyMenuCore 的 holo 分支（341）重建面板堆但完全不计 SurfaceOps.MenuRebuild——面板堆态下改菜单/切编辑态的重建在探针账本上不可见。均可被后续调用兜底或仅影响诊断，故 P2。",
+      "suggestion": "出栈分支补 EnsureToolWindowStyle()；holo 分支补 SurfaceOps.MenuRebuild（与 P2-#2 建议的 swapped 真值一起）。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.App/Radial/RadialWindow.cs",
+      "line": 865,
+      "dim": "缺陷",
+      "desc": "holo 侧交互复位无接线：RadialWindow.ResetInteraction（865-869）只复位 _view，从不调 _holo.ResetInteraction()；HoloPanelView.ResetInteraction/OpenChild 在本刀均为零调用死路径（OpenChild 无人调→_childParent 恒 null→本构建 Esc 的 CloseChild 分支实际走不到、休眠周期也无子盘残留，风险暂为理论）。c1b 接点击后若仍无人调复位，子盘开态与 hover 将跨 Park/唤出持久残留。",
+      "suggestion": "c1b 工单明确要求：ResetInteraction()/Park 路径对 _holo 调 ResetInteraction()；本刀可仅在 c1b 任务书登记待办。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.App/Radial/HoloPanelView.cs",
+      "line": 124,
+      "dim": "安全性能",
+      "desc": "hover 性能核查结论（审查项③，可接受，仅备案一条微小差异）：SetHover→ApplyHover 为 O(rows≤30) 纯属性赋值、无分配，且 hover 由 mousemove 事件驱动（非每帧），量级无虞。唯一与轮盘契约的差异：RadialRingView.SetHover 有 `if (index == _hover) return;` 早退（RadialRingVisual.cs:257），HoloPanelView.SetHover 没有等值早退，鼠标微动时每事件都遍历 30 行重赋同值（WPF 等值 SetValue 不触发重绘，成本可忽略）。",
+      "suggestion": "可选：SetHover 顶部加 `if (_hover == target) return;`，与轮盘同契约。不修不判负。"
+    }
+  ],
+  "summary": {
+    "p0": 0,
+    "p1": 1,
+    "p2": 6,
+    "checked": [
+      "AC1 十处 Edit 落位（grep _holo ≥10，勘误后阈值）：通过——grep 计 10；git diff 为纯 74 行插入，十个 hunk 与变更单十对 old/new 逐块一致，无执行书外私改（第六维清）；旧文本除被新块完整包含者外无残留",
+      "AC2 App 编译 0 error：通过——复跑 dotnet build -c Release，0 警告 0 错误",
+      "AC3 PanelLayout3DTests 13 绿：通过——复跑 13/13",
+      "AC4 PanelStackLayoutTests 7 绿：通过——复跑 7/7",
+      "hover 渲染与命中同一画布坐标系：通过——mousemove→GetPosition(hv.Root)→HitTest 除以同一 _scale，坐标域一致",
+      "Esc 分层与轮盘语义对齐：通过（结构上）——hv.IsChildOpen→CloseChild 否则 Dismiss，分流置于 HandleEscape 顶部；本构建 IsChildOpen 恒 false，等效单段关闭",
+      "时间窗校验（c1a1 后、c1b 前）：通过——OnMouseLeftDown/LeftUp/RightDown 均为占位 return，注释含『归 c1b』",
+      "编辑态参数在分流态的悬空行为：未通过——见 P1（SetEditMode 的 editMode 在 holo 分支被吞，_editMode 可卡死并泄漏回轮盘）",
+      "tier M 判据合规：通过——单文件、无新建、无 UI 文件、无接口/依赖变更（第五维清）",
+      "review-lint 机器预检：不适用——scripts/review-lint.mjs 在本仓库不存在，机械项由本次人工 fileset/计数核对覆盖"
+    ]
+  }
+}

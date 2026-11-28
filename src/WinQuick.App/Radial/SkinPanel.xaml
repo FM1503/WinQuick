@@ -99,7 +99,7 @@
                     <TextBlock Text="盘面形态" Style="{DynamicResource Section}" />
                     <StackPanel x:Name="FormList" />
                     <TextBlock Style="{DynamicResource Hint}"
-                               Text="形态与皮肤正交：皮肤换材质与动效，形态换单元的外形。四种形态共用同一套角度区间，命中与交互不变。" />
+                               Text="形态与皮肤正交：皮肤换材质与动效，形态换单元的外形。前四种共用环形角度区间、命中与交互不变；「面板堆」是独立呈现（点击切换面板展开，见 docs/specs/radial-holo-panels.md）。" />
 
                     <TextBlock x:Name="FooterStatus" Style="{DynamicResource Hint}" Margin="0,12,0,0" />
                 </StackPanel>

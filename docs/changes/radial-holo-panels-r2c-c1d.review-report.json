@@ -1,0 +1,39 @@
+{
+  "verdict": "pass-with-issues",
+  "issues": [
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.App/Radial/RadialWindow.cs",
+      "line": 490,
+      "dim": "缺陷",
+      "desc": "ApplyHoloCore 的 XML 文档注释与序号 2 刀正面对打：490 行仍写「复用当前 Canvas 防窗口级布局闪一下（与轮盘同契约）」，而本刀刚把 reuse 参数摘除、499-501 行体内注释明文「不复用轮盘画布……代价=形态切换时一次窗口级布局」。本仓库把「注释与代码打架」列为 r2a/r2a-fix2 两轮事故根因类（PanelStackLayout.cs EdgeGap 注释与 HoloPanelView 头注释均立此存照），文档段悬在方法头上比体内注释先被读到，误导成本实打实。纯注释、不涉行为，故 P2。",
+      "suggestion": "490 行改为「独立新建 Canvas（r2c-c1d 起不复用轮盘画布，entrance 变换不再波及面板堆）；窗口级布局仅形态切换/换菜单时一次，低频可接受」，与体内注释同向。"
+    },
+    {
+      "severity": "P2",
+      "file": "docs/changes/radial-holo-panels-r2c-c1d.test-report.json",
+      "line": 8,
+      "dim": "测试",
+      "desc": "验证登记簿失实一条：note 称「OpenChild/ResetInteraction 零调用的 c1b 待办已在点击刀接线」——前半句属实（HandleHoloClick 主盘分支已调 OpenChild/CloseChild），后半句不实：HoloPanelView.ResetInteraction 终态仍零调用（RadialWindow.ResetInteraction/Park 只触 _view），子盘开态与 hover 跨 Park/唤出残留已被 c1b 点击刀变成可触发事实。该项已在 c1b 审查报告按 P1 新计（RadialWindow.cs:924），本条仅按分工登记账目失真，不重复计缺陷。",
+      "suggestion": "待办接线（`if (_holo is { } h) h.ResetInteraction();` 进 RadialWindow.ResetInteraction）落地后修正该 note 措辞，区分「OpenChild 已接线」与「holo 复位未接线」。"
+    }
+  ],
+  "summary": {
+    "p0": 0,
+    "p1": 0,
+    "p2": 2,
+    "checked": [
+      "AC1 六刀+追加修订终态逐块命中：通过——①editMode 消费 343-354（HasValue 等价式 350，`is { } mode` 式尾部 359 逐字未动，两式 grep=1/1，CS0136 裁定链已留档不重报）②ApplyHoloCore 493-508：入口 _view.ResetInteraction(498)+Build 无 reuse+swapped 实算(504)+SurfaceOps 收口(507)，sed 段 grep ResetInteraction|swapped=3、reuse:=0，与登记一致③RebuildForSkin holo 分支 454-460 去重复 MenuRebuild(swapped:true)④出栈分支 464-472 补 EnsureToolWindowStyle⑤OnMouseMove 1101-1108 清 _lastPointer⑥OnMouseLeave 1127-1133 清 _lastPointer；expect_after 四子串全命中",
+      "AC2 编译复跑 0 警告 0 错误（本次审查复跑 1.61s）：通过",
+      "AC3/AC4 13/7 已由两单 test-report 登记（本单不触 Core 数学层，未复跑测试）：采信登记，通过",
+      "c1a2 审查缺口闭环（本单应处置项逐项核验）：P1 编辑态卡死链——editMode 消费后「轮盘进编辑→切面板堆→关覆盖层 SetEditMode(false)→切回轮盘」推演 _editMode=false 全程跟账，凭空「＋」链切断：已闭环；P2 entrance 泄漏——不复用画布后 _transform/Root.Opacity 只作用轮盘树，面板堆唤出落定为刻意留白（341-342 注释，R3 接 holo 通道）：已闭环；P2 孤儿 25ms 空转——入口 ResetInteraction 摘逐帧回调，EvaluateHover 经 _lastPointer=null+SetHover 等值早退降为空转守卫调用，无 CompositionTarget 残留：已闭环；P2 swapped 硬编码——实算（当前 Build 恒新建画布故恒 true，为防御 reuse 参数回潮留真值，诚实计数）：已闭环；P2 SurfaceOps 漏计——收进 ApplyHoloCore 单记录点：已闭环；P2 出栈样式——已闭环；P2 _lastPointer 跨形态残留——已闭环；P2 holo 侧复位接线——按 c1a2 裁量归 c1b，本单不含其为正当范围，但见 c1b 报告 P1（未随点击刀落地）+本单 P2#2（账目失实）",
+      "复位时序安全：通过——RadialRingView.ResetInteraction（RadialRingVisual.cs:779-789）对「刚构造未交互」初始 _view 幂等（EndDrag/ResetLevelShift/_bulge.Reset/CollapseChildArcImmediate/_hover=-1 均有等值或空态守卫），Park/唤出常规路径早已验证同调用",
+      "旧 holo 画布释放完整性：通过——HoloPanelView 无静态事件订阅、无计时器、无逐帧回调，出栈（_holo=null）与栈内重建（_holo 覆盖、Content 替换）后旧实例仅余 Root 已离树，GC 可达即回收；ShellIcons 位图为有意缓存非泄漏",
+      "安全性能（审查项③）：通过——HandleHoloClick 每抬起 new int[]{…} 一处，点击低频可接受；ApplyHover O(≤30) 纯属性赋值；swapped 实算 ReferenceEquals 零成本",
+      "轮盘主路径零触碰：通过——改动全落 holo 分支/ApplyHoloCore/出栈分支，359 行与 380 行区逐字未动",
+      "tier M 判据合规（第五维）：通过——1 文件、无新建、无 UI 文件、无接口/依赖/配置变更",
+      "执行书符合度（第六维）：通过——六刀逐块可指回清单，无表外私改；review-lint 机器预检不适用（scripts/review-lint.mjs 本仓库不存在），机械项由本次人工 fileset/子串/计数核对覆盖；本单此前缺 review-report.json，本报告即其 review 缺口闭环",
+      "链上已留档事实不重复报：HasValue 裁定、≥3→2 口径勘误、CS0136 过程均计入 checked 留痕、不计问题"
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "records": [
+    { "item": "AC1 变更表编译+应用：修订版 5 patches applied，expect_after 四项（const gen=++morphGen / flatsvg.insertBefore(b,first) / morphGen++;} / 没有 selfcheck 元素）全命中。中间事实如实记录：首版变更表序号 1-3 编辑行锚点列误用 `-` 占位（仅适用新文件行），compile-change 断言首行含 `-` 失败而 FAIL——未应用任何补丁、零副作用；修订版把空行删除并入相邻真实代码行块后重跑成功。教训（锚点列编辑行必须真实子串；单元格尾多余 <NL> 会造新空行）已写进修订版变更单根因节", "command": "node \"C:/Users/22572/.zcode/cli/plugins/cache/dev-sop/dev-sop/1.9.0/scripts/compile-change.mjs\" docs/changes/radial-holo-panels-linkage-fix4.md | python -", "durationMs": 10000, "result": "pass" },
+    { "item": "AC2 页仍全绿：16 行全 ✅（q1/q4/q5/q6 逐档出字 q1:1 q4:1 q5:1 q6:1、q2 阴影=三层偏移四边形、q3 生长插值端点恒等、关联标示渲染无脚本错误），结论全部通过，exit 0（worker 同轮执行）", "command": "node preview/_verify.mjs file:///D:/Work/WinQuick/preview/holo-panels-preview.html", "durationMs": 25000, "result": "pass" }
+  ],
+  "summary": { "passed": 2, "failed": 0, "note": "fix4 交付=q3 两项链审 P1（本体遮挡子行交互、鬼影本体）+ 三处 <NL> 空行 + _verify 缺 selfcheck 哨兵假绿路；机判下限已过，q3 落定后子行悬停/点击手感归用户", "deferred": "AC3 q3 实操回归——用户浏览器：切 q3 等落定→悬停/点击子项；收起再展开无鬼影" }
+}

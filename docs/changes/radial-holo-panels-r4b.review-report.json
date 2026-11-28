@@ -1,0 +1,131 @@
+{
+  "verdict": "pass-with-issues",
+  "meta": {
+    "slug": "radial-holo-panels-r4b",
+    "tier": "M",
+    "review": "required",
+    "date": "2026-11-25",
+    "method": "以当前文本为准（HoloPanelView.cs 658 行=r4c 整文件重写后）；r4b 时点文本取 docs/changes/radial-holo-panels-r4c-rollback/HoloPanelView.cs（440 行），r4b 之前取 r4b-rollback/（316 行），RadialWindow.cs 取 r4b.rollback.pre-patch1.json 与 r4c.rollback.json 两份快照解码后 diff。几何数值全部用已编译 Core（Release net10.0）经 dotnet fsi 实跑得出，不是手算。复跑：dotnet test（HoloPanelViewTests 5/5、HoloMotionTests 7/7、PanelStackLayoutTests 7/7、PanelLayout3DTests 13/13、Core 全量 392/392）与 Release 构建（0 警告 0 错误）。机器预检：仓库无 scripts/review-lint.mjs，改用 dev-sop 插件自带脚本；实跑 violations=fileset×154 + linecap×1（280>120）、warnings=verify-timeout×1。工作区是 r1…r4c 多单未提交的累计（已跟踪改动 8 文件、未跟踪 docs/changes 97 项）：fileset 命中的 14 个非 docs 文件全属其他单、不含 r4b 声明的两个文件；linecap 的 280 不含未跟踪的 HoloPanelView.cs；二者都不能直接归因 r4b，所以另用快照做了隔离计量。",
+    "note": "单据登记的行号已漂移：序号 3 的 1149 现为 RadialWindow.cs:1167-1170，Build 调用在 :508-510，ApplyParallax 调用在 :1140。审查期间源码未再变动（非 docs 的 git status 前后一致）。"
+  },
+  "issues": [
+    {
+      "severity": "P1",
+      "file": "src/WinQuick.Core/Radial/PanelStackLayout.cs",
+      "line": 155,
+      "dim": "缺陷",
+      "desc": "双列子盘（>7 项）右侧整体越出窗口：画布宽=窗宽 740px、单位系 860 横向恰满无余量，盘体右缘 x=872.983 单位（超 860 达 12.983 单位=11.17px，右列行带右缘 866.577 亦越界 6.577 单位），r4b 加在其外的三层落影右缘 881.983/890.983/899.983 全在窗口外（右侧落影 100% 被裁，只剩底部一条），叠加视差 ±4.833 后右缘恒在 868.149–877.816；原型的落影档 q2 配的是 childGap()=−10（子盘心 655、右缘 822.99、落影 840.99 不越 860，并与主盘右缘微叠 5.72 单位），产品保留 PanelGap=40、只搬了三层落影画法——不确定点：盘体越界本身是 r2a 计划层的既有缺陷（px=355+160+40+150 未计透视近缘放大 1.12 倍），非 r4b 引入；原型内嵌真实菜单 8 组中 6 组为双列（工具13/办公8/设计8/乐升14/苹控9/开发13），属常态而非边角；q2 间距是否在用户裁决的『方案 C』之内需主会话或用户确认；数值由已编译 Core 代码实跑得出，未启动应用目视确认。",
+      "suggestion": "另立修正单，把子盘心 x 改为按透视后右缘 ≤ 860−落影27−视差4.83 反推（或对齐原型 q2 的 childGap=−10），并补一条用 Quick/Child.Outline() 实际缘点（勿用 CenterX±W/2 朴素值）断言『各盘盘体+落影+视差极值 ⊆ [0,860]』的回归锁。"
+    },
+    {
+      "severity": "P1",
+      "file": "docs/changes/radial-holo-panels-r4b.md",
+      "line": 3,
+      "dim": "分级合规",
+      "desc": "r4b 隔离规模超 M 级行数上限，要求升级流程：以回滚快照量得 HoloPanelView.cs +147/−24（316→440 行整文件重写）、RadialWindow.cs +10/−1，合计 churn 182 行、净 +132 行，均超 review-lint 的 M 级上限 120（该上限是机器预检阈值，dev-sop 路由表的 M 判据本身不限行数）；其余判据成立——声明 2 文件=实际 2 文件、无新建（HoloPanelView.cs 在 r4b 前已存在 316 行，有 r4b-rollback 备份）、单项目 WinQuick.App、非新功能/新项目/UI 新界面/跨模块、数学层零触碰（Core/Radial 三文件与 HoloMotionTests 的 mtime 为 11-24 17:06–17:11，早于 r4b 的 17:15），UI 线框前提由已批准规格与原型满足；另委派说明写『三文件』，与 frontmatter 的两个不符。",
+      "suggestion": "同规模的整文件重写后续按 L 级立单，或在单据写明行数豁免及理由并经用户批准；本次已按 review: required 做了全量审查，是否追认由主会话仲裁。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.Core/Radial/PanelStackLayout.cs",
+      "line": 140,
+      "dim": "缺陷",
+      "desc": "快捷盘左缘既有越界（非 r4b 引入）：Quick 左缘 x=−14.238 单位（−12.25px），行带左缘 −10.437 单位、图标左缘 −2.437 单位——盘体左边框/切角与约 9px 行带被窗口左缘裁掉，视差 ±3 单位使其在 −17.238…−11.238 单位（−14.83…−9.67px）间摆动、恒越界（r4b 的落影朝右下，不加重左侧；根因同 #1：QUICK_X=82 抄原型，未按透视近缘校验 ≥0）。",
+      "suggestion": "与 #1 并单处理（整体右移或缩缘距），回归锁同条覆盖左缘 ≥ 0。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.Core/Radial/HoloMotion.cs",
+      "line": 26,
+      "dim": "符合度",
+      "desc": "视差 Y 通道与原型不同源：原型 frame()（preview/holo-panels-preview.html:652）是 translate(-dx·k, dy)，k 只乘 X，而 HoloMotion.ParallaxShift 返回 (-dx·k, dy·k)，子盘纵向多乘 k=1.611（满幅 2.417 对 1.5 单位，差 0.92 单位≈0.79px，不可感），且 HoloMotion.cs:17-18 与 HoloMotionTests.cs:23 的注释都写原型是『translate(-dx·k, dy·k)』、与原型代码不符，单测只在 z=0（k=1）验 Y 的方向、锁不住幅值——属 r4a 遗留、r4b 直接消费。",
+      "suggestion": "二选一并留痕：改回 (−dx·k, dy) 与原型逐式一致，或保留 dy·k 并把两处注释改成『有意的对称化偏离』，同时补一条 z=55 的 Y 幅值断言。"
+    },
+    {
+      "severity": "P2",
+      "file": "tests/WinQuick.Core.Tests/HoloPanelViewTests.cs",
+      "line": 184,
+      "dim": "测试",
+      "desc": "『关动效时_子盘瞬现不生长_视差不进且退场时长为零』自称的判别位不成立：它取行心点做 HitTest，即便视差错误进入（偏移 −2.4 单位）点仍落在同一行内，用已编译 Core 实跑，带/不带偏移都是 Main/0，删掉 ApplyParallax 的 !_motionEnabled 守卫（HoloPanelView.cs:254）本行仍绿，spec §2-6『系统关动画=直接落定』的视差侧因此无锁（ExitMs=0 另有独立守卫，不受影响）。",
+      "suggestion": "改为断言面变换：ApplyParallax 后取 Root.Children[0] 的 TransformGroup，断言末位平移的 X/Y 均为 0（取法与『视差平移与入场缩放叠加』相同）。"
+    },
+    {
+      "severity": "P2",
+      "file": "tests/WinQuick.Core.Tests/HoloPanelViewTests.cs",
+      "line": 163,
+      "dim": "测试",
+      "desc": "r4b 两项关注点在接线层的回归锁不完整：(a) 落影只有数量断言（:163/:178 的 HoloShadowOffsets.Length+2），DrawBody 的子盘 ×HoloShadowChildGain（HoloPanelView.cs:528-531）、yFactor/alpha 令牌消费、主盘与快捷盘也画落影都没有断言，去掉 ×1.5 不会红；(b) 命中偏移的面别接线无判别力——HoloMotionTests.cs:101-107 三面传同一个 shift，HoloPanelViewTests.cs:125-139 只测主盘，实跑把子盘/主盘偏移互换仍得 Main/0，PanelStackLayout.cs:90/96/100 任一面接错不会红。",
+      "suggestion": "补三条断言：子盘首层落影顶点等于 Outline 各点 +(9, 9×0.8)×scale；主盘与快捷盘的 body 各含 3 个落影 Polygon；开子盘后用只在 childShift 下命中的点验证子盘行按 childShift 解析。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.App/Radial/HoloPanelView.cs",
+      "line": 363,
+      "dim": "缺陷",
+      "desc": "r4c×r4b 交界：StartMorph 把生长起点四边形（主盘行带 RowQuad）画进 _childBody，随子盘面走 childShift，而它对应的实际主盘行带随主盘面走 mainShift，视差非零时两者不重合，最大相差 (1.833, 0.917) 单位=(1.58, 0.79)px（指针在窗口角时）；属 r4c 动效代码，转 r4c 审查人裁定。",
+      "suggestion": "起点四边形按 childShift − mainShift 预补偿，或生长期间让子盘面暂时取 mainShift。"
+    },
+    {
+      "severity": "P2",
+      "file": "docs/changes/radial-holo-panels-r4b.md",
+      "line": 31,
+      "dim": "符合度",
+      "desc": "单据的回滚说明与落盘事实不符：:19 写『1..3 见下表』而表内只剩序号 3；:31 写『表内三行走 compile-change --rollback』，但 r4b.rollback.json 的快照是打序号 3 之前的状态（已含序号 1、2），照单据回滚只会撤掉序号 3，还原 316 行版 HoloPanelView.cs 后 RadialWindow 仍是 5 参 Build 与 ApplyParallax 调用，树编不过；序号 1/2 实际要用 r4b.rollback.pre-patch1.json，它只在 test-report 的 note 里被提到。",
+      "suggestion": "把回滚说明改为『RadialWindow 用 r4b.rollback.pre-patch1.json 快照还原、HoloPanelView 用 r4b-rollback 备份还原』，并注明 --rollback 不可用。"
+    },
+    {
+      "severity": "P2",
+      "file": "docs/changes/radial-holo-panels-r4b.md",
+      "line": 43,
+      "dim": "测试",
+      "desc": "r4b 单缺 M 级模板要求的『验收标准 3-5 条 - [ ] checklist』，『验证』节只有编译与构建且未写显式 timeout（review-lint 警告 verify-timeout×1），test-report 的 AC1/AC2 也只是编译加 6 条存在性 grep、没有任何行为断言——『渲染与命中消费同一份偏移』的回归锁 HoloPanelViewTests.cs 创建于 2026-11-25 09:22:16、归属 r4c 的 changed-files，即 r4b 落盘时点（11-24 17:32）零行为锁，verdict:pass 只证明『已落盘且可编译』（缺 checklist 是 r4a/r4c/r2c-c1e 同样的项目惯例，这里只对 r4b 记）。",
+      "suggestion": "在 r4b 单补 3 条验收标准（落影三层按令牌偏移、视差下命中与渲染同源、动效关时视差不进），回填对 HoloPanelViewTests 对应用例的引用，并在验证节补显式 timeout。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.App/Radial/HoloPanelView.cs",
+      "line": 181,
+      "dim": "符合度",
+      "desc": "注释『子盘的落影压在主盘上，正是「浮在上层」的语义』在当前几何下不会发生：子盘左缘 x=551.86/552.69、主盘右缘 508.40，缘隙 ≥43 单位，而落影只朝右下偏移，永远落不到主盘上（叠放序保证的是『能压』，实际只压在桌面）；真正压到主盘上的是快捷盘第 3 层落影（右缘 193.793，盖住主盘左缘留白带 5.98 单位≈5.15px，单层 α0.10，不碰行带）——靠子盘落影读出『浮在主盘之上』的设计意图未达成，观感归用户。",
+      "suggestion": "把注释改成事实描述，并把『是否要让子盘落影真的压到主盘』连同 #1 的间距问题一并交用户定夺。"
+    }
+  ],
+  "block_verification": {
+    "1": "通过。grep -n 实得 HoloPanelView.Build 在 RadialWindow.cs:508、_tokens.Motion, AnimationsEnabled()); 在 :510、hv.ApplyParallax(winPos.X / Width, winPos.Y / Height); 在 :1140、hv.StopParallax(); 在 :1168（:1167 注释与单据新内容逐字一致）。把 r4b.rollback.pre-patch1.json 与 r4c.rollback.json 两份快照解码后 diff，r4b 对 RadialWindow 的全部改动就是这三处（+10/−1，另有一行单据未列的空行 :507，无害）。ApplyParallax（HoloPanelView.cs:252-268）只算偏移、写三个偏移字段、写六个 TranslateTransform 属性，不调 Rebuild；Rebuild 的调用点只有 Build:176 / OpenChild:222 / CloseChild:230 / ResetInteraction:246；OnMouseMove 链 ApplyParallax→HitTest→SetHover→ApplyHover（:617-626）纯属性级，悬停高频路径无整建。",
+    "2a": "通过。AssembleFaces（:184-198）每面先 Add(body) 再 Add(rows)，Root 依次 Main→Quick→Child；Rebuild（:438-443）清六块画布，DrawBody 只写 body、DrawRows 只写 rows，rows 恒在 body 之上、子盘整面恒在主盘整面之上；r4c 的 StartMorph 把生长多边形加进 _childBody、FinishMorph 再 DrawBody，双层结构未被 r4c 破坏。备注：『子盘落影压在主盘上』只是叠放序上的许可，几何上不发生（#10）。",
+    "2b": "通过。DrawBody（:527-533）offsets[i]=HoloShadowOffsets[i]×(Child ? HoloShadowChildGain : 1.0)，交 PanelLayout3D.ShadowQuads（PanelLayout3D.cs:141-153，x+o、y+o×yFactor）；颜色 _shadowFill=FromArgb(round(0.10×255)=26, 8,12,20)（:146-147）；先落影后倒角盘体（:535），落影在盘体之下；全文件无 Effect/位图用法（grep 只命中 :27 与 :525 两处注释），位图 Effect 红线仍守。",
+    "2c": "通过。ApplyParallax 写入的 _mainShift/_quickShift/_childShift 既是 HitTest（:201-202）传给 PanelStackHit.Resolve 偏移重载（PanelStackLayout.cs:84-103，逐面 x−shift.X、y−shift.Y，Child→Quick→Main 与渲染同序）的实参，又同步乘 _scale 写入三个面变换的末位平移；StopParallax（:272-283）同时清字段与变换；_quickShift=_mainShift 与计划层 Main/Quick 同为 Depth=0 一致，子盘用 ChildDepth=55 与 PanelStackPlanBuilder 一致。",
+    "3": "常量全部同源，Y 通道系数不同源（#4）。design/tokens.json:140-144 与 DesignTokens.cs:522-529 逐一相等：holoParallaxGain 6、holoShadowOffsets [6,12,18]、holoShadowYFactor 0.8、holoShadowLayerAlpha 0.10、holoShadowChildGain 1.5（PropertyNameCaseInsensitive 反序列化，DesignTokens.cs:30-38）。对原型 childShadowQuads（preview/holo-panels-preview.html:288，[18,12,6].map(o=>[x+o,y+o*0.8])；:551 rgba(8,12,20,0.10)）：偏移集合、y 系数、颜色一致；绘制顺序相反（原型由大到小，产品由小到大），同色叠加与次序无关、无视觉差；子盘 ×1.5 与『主盘/快捷盘也画落影』是产品侧扩展（原型只在 q2 档给子盘画、无 ×1.5），r4a 令牌注释已写明。对原型 frame()（:644-656）：dx=(mx−0.5)·gain、dy=(my−0.5)·gain·0.5、X=−dx·k、k=1+z/90 一致；原型 Y=dy 不乘 k，HoloMotion.cs:26 为 dy·k。",
+    "4": "两条点名测试有判别力，无恒真断言。实跑全绿：HoloPanelViewTests 5/5、HoloMotionTests 7/7、PanelStackLayoutTests 7/7、PanelLayout3DTests 13/13、Core 全量 392/392（0 失败 0 跳过）。『视差偏移后_命中按同一份偏移解析』（HoloPanelViewTests.cs:125-140）：对照点=主盘首行左缘中点左移 1px，用已编译 Core 实跑，无偏移=null、偏移 −2.4 后=Main/0；命中若不接偏移则 NotNull 必红，若把偏移加回去而非减掉亦红。『视差平移与入场缩放叠加_平移量不被缩放吞掉』（:104-122）：变换组序为 T(−c)·S·T(+c)·T(shift)，平移若排在缩放之前，盘心 X 变成 c.X+0.02·dx，Near(c.X+dx) 必红；:112 的 dx<0 对照位挡住『偏移恒 0』的空过。其余：HoloMotionTests.HitResolve_WithShifts 有对照位（无偏移=null）、有效；同文件 :184 判别位不成立（#5），:163 只有数量断言（#6）。",
+    "5a": "最大平移量（已编译 Core 实跑，k=1+55/90=1.61111，scale=740/860=0.86047 px/单位）：主盘与快捷盘 X ±3.000 单位（±2.58px）、Y ±1.500 单位（±1.29px）；子盘 X ±4.833 单位（±4.16px）、Y ±2.417 单位（±2.08px）。裁切判断：视差本身推不出任何盘——主盘 x∈[187.81,508.40]（落影右缘 526.40），单列子盘右缘 754.42（落影 781.42，加视差 786.25<860），纵向画布 516.28px 居中于 740px 窗口、上下各余 111.86px；问题出在窗口横向零余量而既有几何已左右越界——快捷盘左缘 −14.24 单位（#3）、双列子盘右缘 872.98 单位且 r4b 落影整体在窗外（#1）。",
+    "5b": "除 r4c 已登记的入场/退场缩放期外未发现脱钩。静止态三面 ScaleY=1，渲染点=p·scale+shift·scale，与 HitTest 的逆运算逐点相等；悬停/按下/抬起三处都走同一个 HitTest（RadialWindow.cs:1141/1245/1258）；OpenChild/CloseChild 引发的 Rebuild 不动偏移；按住拖出窗外时 GetPosition 越界、norm 未夹取，平移会超幅（拖出 370px 时子盘 14.5 单位），但渲染与命中仍同源、松手离窗即归零，原型同样未夹取，不计缺陷。",
+    "5c": "通过，无遗漏路径。(1) 指针离窗：RadialWindow.OnMouseLeave holo 分支 :1168；(2) 覆盖层收起：OverlayController.Hide()（:874）→ 退场计时或直接 FinishHide（:1335）→ _radial.ResetInteraction()（:1353）→ _holo?.ResetInteraction()（RadialWindow.cs:938）→ StopParallax（HoloPanelView.cs:245），Esc、右键、失焦、ForceHideAndRebuild（:1382）都汇到这里；(3) 切皮肤/切形态/换菜单：ApplyHoloCore（:498-515）经 HoloPanelView.Build 新建视图，偏移为默认 0，出面板堆则 _holo 置空（:469-472）。全仓 ApplyParallax/StopParallax 的引用点只有 HoloPanelView.cs:245/252/272 与 RadialWindow.cs:1140/1168 五处。",
+    "5d": "通过。每盘 body 固定 5 个 Polygon（3 落影+倒角盘体+题带），子盘未开 2 盘=10 个、开 3 盘=15 个，其中落影 6 或 9 个；典型 8 组+4 直+13 子项整建合计约 40 个 Polygon、约 60 个 TextBlock（r4c 生长期另加 1 个临时多边形）。Rebuild 只由 Build/OpenChild/CloseChild/ResetInteraction 触发（展开、收起、换肤/换形态/换菜单、收起覆盖层），悬停与视差路径不触发，与『Rebuild 只在展开/收起/换肤时发生』的声明相符；收起覆盖层时也会整建一次，成本低且不在高频路径。",
+    "6": "文件集对账通过：frontmatter changed-files 2 个，实际改动 2 个，一一对应；无新建文件；单项目。规模超限（182>120）记 #2。委派说明的『三文件』与事实不符（实为 2 文件 3 处接缝）。",
+    "7": "通过。AC1（Release 构建 0 警告 0 错误）在当前文本复跑复现；AC2 六条 grep -cF 在当前文本全 =1（AssembleFaces 定义、ApplyParallax 定义、_plan/_mainShift/_quickShift/_childShift 偏移重载实参、hv.ApplyParallax 调用、两参 Build、hv.StopParallax 调用）；note 的『分三轮续打、最终 1 patches applied』与执行书只剩一行相符。保留项：AC1 复现的是 r4c 改写后的文本，r4b 时点文本已无法原样重建；报告无单测记录（#9）。",
+    "exec": "通过，未见执行书外改动。r4b-exec.md 的变更表只剩序号 3 一行，新内容与 RadialWindow.cs:1167-1170 逐字一致；序号 1、2 已按单据叙述先行落盘，内容与 expect_after 子串一致。HoloPanelView.cs 的整文件重写在执行书里没有文本基线，改用 r4b 前后两份快照 diff 审计：+147/−24 全部落在三项关注点（双层画布字段与装配、落影、视差、Build 签名、AddPolygon/AddText 的 into 参数）加红线二注释修订，另有 OpenChild 一句指向 r4c 的注释。"
+  },
+  "tier_compliance": "按 M 判据的定性部分合规：2 文件全为修改、无新建、单项目 WinQuick.App、非新功能/新项目/UI 新界面/跨模块，UI 线框前提由已批准规格与原型满足。定量部分不合规：r4b 隔离 churn 182 行（净 +132）> review-lint 的 M 级上限 120，记 #2。review-lint 的工作区结果（fileset×154、linecap 280>120、verify-timeout 警告×1）是 r1…r4c 多单未提交的累计，不能单独归因 r4b。",
+  "scope_note": "审查基准是当前文本（r4c 整文件重写后的 HoloPanelView.cs 658 行）：r4b 的三项关注点——每盘 body+rows 双层画布、纯矢量三层落影、视差跟随——在当前文本中全部成立，未被 r4c 改坏；r4c 把面变换从单个平移换成『绕盘心缩放+视差平移』的变换组，平移排在缩放之后并有测试锁住。r4c 的动效代码（PrepareEntrance/PlayEntrance/PlayExit/StepMorph 等）不在本次范围，只在与 r4b 交界处看了 StartMorph（#7）。已知边界未当缺陷报：点击展开/右键关闭的交互语义、r3a 留下的措辞残留、HoloPanelView.cs 整文件直写（它只在 #2 的规模计量里作为事实出现）。#1 的盘体部分与 #3 是 r2a 计划层的既有越界，r4b 之前就在；列进来是因为委派要求判断边缘裁切，且 r4b 的落影叠在其上被裁。越界结论来自已编译 Core 代码实跑的静态几何；『窗口横向恰满』的依据是 ApplyHoloCore 的注释与 Root.Width=WindowSize=740，未启动应用目视确认，原型内嵌 SVG 是否同样裁切也未在浏览器实测。文件影响：除本报告外未改任何仓库文件（非 docs 的 git status 前后一致）；dotnet test/build 产生了 bin/obj 产物；第一次跑 review-lint 时我把输出重定向到 Git Bash 的 /tmp 下两个临时文件（仓库之外），同一步内已删除并改为管道重跑。转给 r4c 审查人的一条观察：r4c.test-report.json 的 RC2 写『HoloPanelView 620 行终形』，实际文件 658 行（LastWriteTime 09:17:47 早于报告的 09:24:05）。",
+  "summary": {
+    "p0": 0,
+    "p1": 2,
+    "p2": 8,
+    "checked": [
+      "RadialWindow 三处接缝逐字落位（:508-510 / :1140 / :1168）——通过",
+      "ApplyParallax 只做属性级更新、不触发 Rebuild——通过",
+      "每盘 body+rows 双层画布、rows 恒在 body 之上、面序 Main→Quick→Child——通过（r4c 之后仍成立）",
+      "纯矢量三层落影：偏移×子盘增益、y×0.8、α 走令牌、不用 Effect——通过",
+      "渲染与命中消费同一份 _mainShift/_quickShift/_childShift——通过",
+      "StopParallax 全路径归零（离窗 / 收起 / 换肤 / 换形态）——通过",
+      "视差不把盘面推出窗口——未通过（视差自身推不出，但窗口横向零余量、既有几何左右越界，双列子盘落影被裁）——#1、#3",
+      "令牌与原型同源——部分通过（常量全等；视差 Y 通道的 k 系数与原型不同源）——#4",
+      "回归锁有判别力、无恒真——部分通过（两条点名测试有判别力；关动效判别位不成立、接线层锁不全）——#5、#6",
+      "tier M 合规——部分通过（文件集与定性判据合规，行数超机器阈值）——#2",
+      "test-report 与可复跑事实一致——通过（AC1/AC2 均复现）；r4b 时点无行为断言、缺验收清单——#9",
+      "执行书符合度（无执行书外改动）——通过",
+      "单据回滚说明可用——未通过（照单回滚会得到编不过的树）——#8",
+      "注释『子盘落影压在主盘上』与几何事实相符——未通过（注释失实）——#10"
+    ]
+  }
+}

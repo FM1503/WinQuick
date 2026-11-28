@@ -1,0 +1,7 @@
+{
+  "records": [
+    { "item": "AC1 补丁编译+应用：1 patches applied（仅重写 RowQuadAt_ToolRow 方法体，PanelLayout3D.cs 一字未动）", "command": "node \"C:/Users/22572/.zcode/cli/plugins/cache/dev-sop/dev-sop/1.9.0/scripts/compile-change.mjs\" docs/changes/radial-holo-panels-r1-fix1.md | python -", "durationMs": 10000, "result": "pass" },
+    { "item": "AC2 单测全绿：失败 0，通过 13，总计 13（47ms；整数矩形钉死 t 换算 + 原型工具行冒烟断言全部在位）", "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelLayout3DTests --nologo", "durationMs": 120000, "result": "pass" }
+  ],
+  "summary": { "passed": 2, "failed": 0, "note": "fix 定性：r1 唯一红项是测试自错非实现缺陷；修正含教训注释（tilt≠0 左右缘同 t 的 y 不同）", "deferred": "无" }
+}

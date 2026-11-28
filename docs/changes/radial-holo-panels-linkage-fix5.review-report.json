@@ -1,0 +1,58 @@
+{
+  "verdict": "pass-with-issues",
+  "issues": [
+    {
+      "severity": "P2",
+      "file": "preview/holo-panels-preview.html",
+      "line": 751,
+      "dim": "缺陷",
+      "desc": "变更表序号 1 新内容以 <NL> 起头，落盘后在 selfCheck q 块语句序列内部（T「q3 生长插值端点恒等」750 与 tmpchk 断言块 752 之间）新造一处空行。序号 2/4 目标空行（593、738）确为真净删（快照 diff hunk @@-593 +595,0、@@-737,2 +740 证实），但 q 块空行总量因序号 1 的 +1 回到净删前水平（删一增一）——恰是 fix4 变更单自省的「新内容首部/多余 <NL> 造空行」模式的再次出现（教训传递不完整）。纯风格，无功能影响。",
+      "suggestion": "序号 1 新内容去掉首部 <NL>（以 const pck=... 起头），空行如需分组视觉放在块外；下轮编译后以行数核对确认净删计数如实入档。"
+    },
+    {
+      "severity": "P2",
+      "file": "preview/holo-panels-preview.html",
+      "line": 740,
+      "dim": "缺陷",
+      "desc": "变更表序号 2 的新内容单元格书写为顶格的 `const cq0=panelQuad(MAIN_X...`，丢失原行的 3 空格块内缩进；落盘后 740 行由 `   const cq0=` 变为 `const cq0=`（快照 diff -/+ 对照证实，锚点列「const cq0=panelQuad(MAIN_X」为真实子串、匹配本身无误）。同块其余行（741 起）缩进未动。纯风格不一致，无功能影响。",
+      "suggestion": "恢复该行 3 空格缩进与块内其余语句对齐；变更表新内容单元格对块内行应照抄原缩进（表格转录用 &nbsp; 或显式记缩进格数）。"
+    },
+    {
+      "severity": "P2",
+      "file": "preview/holo-panels-preview.html",
+      "line": 757,
+      "dim": "测试",
+      "desc": "新断言的可失败性已实测成立（页内运行时把 placeBodyUnderRows 退化为无操作→zin=false→❌→_verify 判红；健康路径 zin=true、tmpchk 零泄漏；若该函数被整体删除，754 行 ReferenceError→selfcheck innerText 为空→_verify !(r.check) 兜底判红）。但断言测的是 placeBodyUnderRows 纯函数语义，不覆盖 morphChildPoly.done() 的调用点（298 行）：若未来有人把 done() 内 `placeBodyUnderRows(b)` 摘除（退化为 svgPoly 追加），17 行仍全绿而 fix4 的 P0 本体盖死子行将原样复现，机判拦不住调用点级回归——当前调用点在位且实测生效（落定本体索引 17 < 首个 .cchild 索引 18，elementFromPoint 命中子行）。selfCheck 为同步 IIFE 是其结构约束，故记 P2 而非 P1。",
+      "suggestion": "后续轮补一条异步联合断言：selfCheck 末尾（或挂 window load 后）以 setTimeout 驱动 q3 enterGroup→静置 ≥400ms→断言 [class~=\"cgone\"] 本体 children 索引 < 首个 .cchild 索引，并复用 .tmpchk 式清理；或最低成本地把 298 行调用点纳入断言（如 done 置 window.__lastPlace=bi/ci 供页内判定）。"
+    }
+  ],
+  "notes": [
+    "取材方式：preview/holo-panels-preview.html 未跟踪 git（git status 仅 M preview/_verify.mjs 与 ?? fix5 工单/快照），按授权以 fix5.rollback.json snapshot（base64，=fix4 终态）与现态做内存 diff——8 个 hunk 全部落在变更表 6 条之内，无表外改动、无新建文件；_verify.mjs 本轮未被变更单列入 changed-files 且实际未改（fix4 哨兵行仍在 77 行）。review-lint 机器预检脚本在本仓库不存在（无 scripts/review-lint.mjs），fileset/linecap 以人工 hunk 级对照替代：序号 1 old=1→新 7 行（含首部空行）、2 old=2→1、3 old=2→3、4 old=2→1、5 old=2→3、6 old=12→14，净 +9 行，与快照 diff 一致。",
+    "四维①符合度：六处变更逐条与变更表/任务书一致；expect_after 四串各命中 1 次。行 6 ±1 漂移处置合规：现工单序号 6 行号=290，与快照 290 行 `let morphGen=0;` 精确吻合（289 为空行），落盘内容与单元格逐字一致——工单文件未跟踪 git 无法比对修订前原稿，但「只动数字未动内容」与 diff 无矛盾；其余五条行号对快照逐一验证全部精确。序号 5/3/4 的 morphGen++/空行净删、序号 6 的入口死代码删除（快照 297 行 const first 整行移除）均如实落地。",
+    "四维②缺陷：placeBodyUnderRows（293 行）在 done() 时刻查询（298 行调用），done 触发晚于 renderChildFlat 557-568 行子行建立，headless CDP 实测落定本体索引 17 < 首个 .cchild 18、elementFromPoint 命中子行、nHolo 计数=基线（主盘 505+快捷盘 521 两枚 url(#holo)）+1，无双本体；双列布局下首个 .cchild 为左列首行，插其前即位于全部子行之下。morphGen 语义：renderChildFlat 入口 ++（537，先于 542 早退）→ q3 重进 gen=++morphGen（295），q3→q2→q3 组合切换各路径作废正确；drawOldWheel 仅经 rebuild:683 进入（681 行 morphGen++ 在 state.old 分支之前），工单「一并覆盖」声明与代码事实相符。四条取消路径实测零鬼影（切 q2：holo=3 无 4；切轮盘：holo=0；tilt rebuild：holo=2；hideChild：holo=2；.cmorph 均 0，__errors 无新增）。752-757 断言块 tmpchk 节点同步建删、实测零泄漏，pck/bck 均带 tmpchk 类无遗漏；e0/keep/cq0 与断言同块作用域，17 行绿、无脚本错误。",
+    "四维③性能/安全（原型级）：全部为同步 DOM 查询/插入/删除，无新增循环、无布局抖动、无注入面（无 innerHTML 拼接外部输入；序号 1/2/4 反例是净删而非新增）；morphGen 无泄漏型计时器（done 早退后 p 已 remove，幂等）。通过。",
+    "四维④测试质量：AC2 复跑 17 行全✅ exit 0 与 test-report 一致；新断言可失败性经运行时退化复现证实（详见 issue 3，唯一残余盲区是调用点覆盖，记 P2）；q 系既有断言 keep/e0/try-catch 不受影响；_verify 判红词表 /✗|❌/ 覆盖页内 ❌ 前缀、空 innerText 与缺 selfcheck 哨兵三重兜底，异常路径（如断言代码抛错）不会假绿。弱断言/凑绿嫌疑：无。",
+    "分级合规（tier M）通过：1 文件、无新建文件、单项目内原型 q3 落定路径修复 + selfCheck 增断言，无接口/依赖/配置变更，未越 M 判据；changed-files 与实际改动集合一致。",
+    "执行书符合度通过（以变更单变更表为清单）：全部 hunk 逐条来自序号 1-6，无 worker 私自发挥、无顺手重构、无 exempt 标记滥用；drawBandPath/band 处理器/其他五档渲染未动，与「影响面」声明一致。AC3 q3 实操回归按任务书归用户，本审以 CDP 机判证据替代（不启动产品、未截图）。"
+  ],
+  "summary": {
+    "p0": 0,
+    "p1": 0,
+    "p2": 3,
+    "checked": [
+      "AC1 补丁编译+应用：通过——快照 diff 8 hunk ⊆ 变更表 6 条，无表外改动；expect_after 四串在位",
+      "AC2 页全绿且含 z 序断言：通过——复跑 17 行全✅（含「q3 落定 z 序」）exit 0",
+      "AC3 q3 实操回归：用户侧（机判证据已到位：落定本体 17<子行 18、命中穿透）",
+      "placeBodyUnderRows done 时刻查询并生效：通过（298 行调用，CDP 实测）",
+      "morphGen 覆盖 renderChildFlat/rebuild/hideChild 且组合切换语义正确：通过（四取消路径实测零鬼影）",
+      "592/593、737/738 两块空行净删：部分通过——两处真净删，但序号 1 首部 <NL> 于 751 新造空行（P2）",
+      "序号 2 落盘 740 行缩进丢失：P2",
+      "行 6 行号 ±1 漂移处置（只动数字未动内容）：通过——现工单行号与快照精确一致",
+      "新 z 序断言可失败性：通过——退化复现 zin=false→❌→判红；调用点覆盖盲区记 P2",
+      "tmpchk 临时节点清理：通过——实测零泄漏",
+      "e0/cq0 变量作用域：通过——同块定义，17 绿无脚本错误",
+      "分级合规（tier M）：通过",
+      "执行书符合度：通过——无执行书外改动"
+    ]
+  }
+}

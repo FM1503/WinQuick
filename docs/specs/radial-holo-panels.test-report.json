@@ -1,0 +1,69 @@
+{
+  "slug": "radial-holo-panels",
+  "status": "pass",
+  "verdict": "pass",
+  "generatedAt": "2026-11-26T09:12:00Z",
+  "source": "规格级执行证据（radial-holo-panels 的落地以 L 级并入 docs/specs/radial-holo-panels.md §8）。记录按轮次追加：前两条为 §8.2.6 修复轮（历史，保留），中间两条为 §8.2.7 成品集成错位修复轮，末两条为 §8.2.8 悬停错行修复轮。所有时长均为 Stopwatch 实测。",
+  "records": [
+    {
+      "item": "[历史·§8.2.6 轮] 复审后两把小刀（P2 对位 + Unloaded 旁路）复验编译门",
+      "command": "dotnet build src/WinQuick.App/WinQuick.App.csproj -c Release --nologo",
+      "durationMs": 2850,
+      "result": "pass",
+      "exitCode": 0,
+      "pass": true,
+      "output": "正在确定要还原的项目…\r\n  所有项目均是最新的，无法还原。\r\n  WinQuick.Core -> D:\\Work\\WinQuick\\src\\WinQuick.Core\\bin\\Release\\net10.0\\WinQuick.Core.dll\r\n  WinQuick.App -> D:\\Work\\WinQuick\\src\\WinQuick.App\\bin\\Release\\net10.0-windows\\WinQuick.dll\r\n\r\n已成功生成。\r\n    0 个警告\r\n    0 个错误\r\n\r\n已用时间 00:00:02.59"
+    },
+    {
+      "item": "[历史·§8.2.6 轮] 复审后两把小刀复验五段过滤回归锁（114 通过 / 0 失败）",
+      "command": "dotnet test tests/WinQuick.Core.Tests --filter \"FullyQualifiedName~Holo|FullyQualifiedName~Panel|FullyQualifiedName~Token|FullyQualifiedName~TextFit|FullyQualifiedName~Fit\" --nologo -c Release",
+      "durationMs": 3746,
+      "result": "pass",
+      "exitCode": 0,
+      "pass": true,
+      "output": "正在确定要还原的项目…\r\n  所有项目均是最新的，无法还原。\r\n  WinQuick.Core -> D:\\Work\\WinQuick\\src\\WinQuick.Core\\bin\\Release\\net10.0\\WinQuick.Core.dll\r\n  WinQuick.App -> D:\\Work\\WinQuick\\src\\WinQuick.App\\bin\\Release\\net10.0-windows\\WinQuick.dll\r\n  WinQuick.Core.Tests -> D:\\Work\\WinQuick\\tests\\WinQuick.Core.Tests\\bin\\Release\\net10.0-windows\\WinQuick.Core.Tests.dll\r\nD:\\Work\\WinQuick\\tests\\WinQuick.Core.Tests\\bin\\Release\\net10.0-windows\\WinQuick.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行\r\n总共 1 个测试文件与指定模式相匹配。\r\n\r\n已通过! - 失败:     0，通过:   114，已跳过:     0，总计:   114，持续时间: 520 ms - WinQuick.Core.Tests.dll (net10.0)"
+    },
+    {
+      "item": "[§8.2.7 轮] 成品集成坐标空间错位修复后复验编译门",
+      "command": "dotnet build src/WinQuick.App/WinQuick.App.csproj -c Release --nologo",
+      "durationMs": 1565,
+      "result": "pass",
+      "exitCode": 0,
+      "pass": true,
+      "output": "正在确定要还原的项目…\r\n  所有项目均是最新的，无法还原。\r\n  WinQuick.Core -> D:\\Work\\WinQuick\\src\\WinQuick.Core\\bin\\Release\\net10.0\\WinQuick.Core.dll\r\n  WinQuick.App -> D:\\Work\\WinQuick\\src\\WinQuick.App\\bin\\Release\\net10.0-windows\\WinQuick.dll\r\n\r\n已成功生成。\r\n    0 个警告\r\n    0 个错误\r\n\r\n已用时间 00:00:01.27"
+    },
+    {
+      "item": "[§8.2.7 轮] 复验五段过滤回归锁（120 通过 / 0 失败，含 HoloTextFitIntegrationTests 三档 scale 锁）",
+      "command": "dotnet test tests/WinQuick.Core.Tests --filter \"FullyQualifiedName~Holo|FullyQualifiedName~Panel|FullyQualifiedName~Token|FullyQualifiedName~TextFit|FullyQualifiedName~Fit\" --nologo -c Release",
+      "durationMs": 4343,
+      "result": "pass",
+      "exitCode": 0,
+      "pass": true,
+      "output": "正在确定要还原的项目…\r\n  所有项目均是最新的，无法还原。\r\n  WinQuick.Core -> D:\\Work\\WinQuick\\src\\WinQuick.Core\\bin\\Release\\net10.0\\WinQuick.Core.dll\r\n  WinQuick.App -> D:\\Work\\WinQuick\\src\\WinQuick.App\\bin\\Release\\net10.0-windows\\WinQuick.dll\r\n  WinQuick.Core.Tests -> D:\\Work\\WinQuick\\tests\\WinQuick.Core.Tests\\bin\\Release\\net10.0-windows\\WinQuick.Core.Tests.dll\r\nD:\\Work\\WinQuick\\tests\\WinQuick.Core.Tests\\bin\\Release\\net10.0-windows\\WinQuick.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行\r\n总共 1 个测试文件与指定模式相匹配。\r\n\r\n已通过! - 失败:     0，通过:   120，已跳过:     0，总计:   120，持续时间: 558 ms - WinQuick.Core.Tests.dll (net10.0)"
+    },
+    {
+      "item": "[§8.2.8 轮] §8.2.8 编译门：Release 0 警告 0 错误",
+      "command": "dotnet build src/WinQuick.App/WinQuick.App.csproj -c Release --nologo",
+      "durationMs": 1457,
+      "result": "pass",
+      "exitCode": 0,
+      "pass": true,
+      "output": "正在确定要还原的项目…\n  所有项目均是最新的，无法还原。\n  WinQuick.Core -> D:\\Work\\WinQuick\\src\\WinQuick.Core\\bin\\Release\\net10.0\\WinQuick.Core.dll\n  WinQuick.App -> D:\\Work\\WinQuick\\src\\WinQuick.App\\bin\\Release\\net10.0-windows\\WinQuick.dll\n\n已成功生成。\n    0 个警告\n    0 个错误\n\n已用时间 00:00:01.21"
+    },
+    {
+      "item": "[§8.2.8 轮] §8.2.8 回归锁（五段 filter，含 HoloPanelHoverTests 三档 scale）",
+      "command": "dotnet test tests/WinQuick.Core.Tests --filter \"FullyQualifiedName~Holo|FullyQualifiedName~Panel|FullyQualifiedName~Token|FullyQualifiedName~TextFit|FullyQualifiedName~Fit\" --nologo",
+      "durationMs": 3719,
+      "result": "pass",
+      "exitCode": 0,
+      "pass": true,
+      "output": "正在确定要还原的项目…\n  所有项目均是最新的，无法还原。\n  WinQuick.Core -> D:\\Work\\WinQuick\\src\\WinQuick.Core\\bin\\Debug\\net10.0\\WinQuick.Core.dll\n  WinQuick.App -> D:\\Work\\WinQuick\\src\\WinQuick.App\\bin\\Debug\\net10.0-windows\\WinQuick.dll\n  WinQuick.Core.Tests -> D:\\Work\\WinQuick\\tests\\WinQuick.Core.Tests\\bin\\Debug\\net10.0-windows\\WinQuick.Core.Tests.dll\nD:\\Work\\WinQuick\\tests\\WinQuick.Core.Tests\\bin\\Debug\\net10.0-windows\\WinQuick.Core.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行\n总共 1 个测试文件与指定模式相匹配。\n\n已通过! - 失败:     0，通过:   128，已跳过:     0，总计:   128，持续时间: 566 ms - WinQuick.Core.Tests.dll (net10.0)"
+    }
+  ],
+  "summary": {
+    "total": 6,
+    "passed": 6,
+    "failed": 0,
+    "note": "累计三轮实测（history 两条为 §8.2.6 轮，中间两条为 §8.2.7 轮，末两条为 §8.2.8 悬停修复轮）。§8.2.7 轮：build 1565 ms、test 4343 ms，退出码均 0，五段过滤 120 通过 / 0 失败（较 §8.2.6 轮的 114 条 +6，新增为 HoloTextFitIntegrationTests 三档 scale 锁）。§8.2.8 悬停修复轮：build 1457 ms、test 3719 ms，退出码均 0，五段过滤 128 通过 / 0 失败（较 §8.2.7 轮 +8，新增为 HoloPanelHoverTests 三档 scale）。"
+  }
+}

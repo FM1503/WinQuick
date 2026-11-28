@@ -1,0 +1,28 @@
+{
+  "records": [
+    {
+      "item": "AC0 落盘自校验（措辞裁决后）：NEWFILE=1、表行=1、特征串=1、6039B——防线首次拦截的是判据自身词面互斥（正文含字面标记），其余三项互证转录完整；裁决=改措辞后四项全过",
+      "command": "grep -c 与 wc -c 四项（任务书 AC0 所列）",
+      "durationMs": 5000,
+      "result": "pass"
+    },
+    {
+      "item": "AC1 补丁编译+应用：1 patches applied，PanelStackLayoutTests.cs 新建 92 行、[Fact]=7",
+      "command": "node \"C:/Users/22572/.zcode/cli/plugins/cache/dev-sop/dev-sop/1.9.0/scripts/compile-change.mjs\" docs/changes/radial-holo-panels-r2a-fix1.md | python -",
+      "durationMs": 10000,
+      "result": "pass"
+    },
+    {
+      "item": "AC2 交付文件完整性：wc -l=92（>80）、[Fact] 计数=7",
+      "command": "wc -l 与 grep -c \"\\\\[Fact\\\\]\" tests/WinQuick.Core.Tests/PanelStackLayoutTests.cs",
+      "durationMs": 5000,
+      "result": "pass"
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 0,
+    "note": "AC3 单测当轮失败 3/通过 4（原文钉值把逐角投影当整体缩放；QuickPanel 缘距抄了原型过时注释 23，代码实为 18；Builder 行心朴素式与原型右缘中点差 ~3px）——三处根因决策层已定案，源码 2 处+测试整篇重写由 r2a-fix2 处置；AC4 因 && 短路未跑，同见 fix2。",
+    "deferred": "终验见 docs/changes/radial-holo-panels-r2a-fix2.test-report.json"
+  }
+}

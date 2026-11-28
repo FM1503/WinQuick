@@ -1,0 +1,36 @@
+{
+  "slug": "radial-holo-panels-r2c-c1e",
+  "verdict": "pass",
+  "records": [
+    {
+      "item": "AC1 App 编译 0 警告 0 错误（Release；与 r4b 同源码状态，2026-11-24 执行）",
+      "command": "dotnet build src/WinQuick.App/WinQuick.App.csproj -c Release --nologo",
+      "durationMs": 60000,
+      "result": "pass"
+    },
+    {
+      "item": "AC2 公式层回归锁：失败 0 通过 13",
+      "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelLayout3DTests --nologo",
+      "durationMs": 30000,
+      "result": "pass"
+    },
+    {
+      "item": "AC3 计划层回归锁：失败 0 通过 7",
+      "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelStackLayoutTests --nologo",
+      "durationMs": 30000,
+      "result": "pass"
+    },
+    {
+      "item": "AC4 grep 落位 + 两份被改 test-report 仍可 parse：grep _holoDown=5（含序号 1 注释自指 1 次），代码语义口径 4（声明1+守卫2+置位1），计数含注释自指、不为凑 4 删注释（c1b/c1d 同型口径教训）；grep '_holo?.ResetInteraction();'=1；c1d 与 c1b 两份 test-report 均 both-parse-ok",
+      "command": "grep -c _holoDown && grep -c '_holo?.ResetInteraction();' && node -e JSON.parse×2（c1e 验证第 4/5 段）",
+      "durationMs": 5000,
+      "result": "pass"
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 0,
+    "note": "c1e 清除 c1b 两 P1（盘外 dismiss 死分支→_holoDown 旗标分离、holo ResetInteraction 未接线→窗口级复位对称补齐）并收回 c1d 报告不实措辞；dismiss/反悔/残留三条语义至此与轮盘同构。本文件按 c1e 补测口径重写（slug/verdict/records/summary 四段式，覆盖本目录 2026-11-24 14:48 的旧五条版本），四项数值均为当次同源码状态实测",
+    "deferred": "R3 publish 后用户实测：盘外点关、按住拖出反悔、Park 唤出无残留"
+  }
+}

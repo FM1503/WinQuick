@@ -1,0 +1,40 @@
+{
+  "slug": "radial-holo-panels-fit-fix",
+  "verdict": "pass",
+  "records": [
+    {
+      "item": "AC1 App Release 编译：0 警告 0 错误（五条修复 + 测试改动全部落盘后）",
+      "command": "dotnet build src/WinQuick.App/WinQuick.App.csproj -c Release --nologo",
+      "durationMs": 3000,
+      "result": "pass",
+      "output": "已成功生成。 0 个警告 0 个错误"
+    },
+    {
+      "item": "AC2 相关回归锁全绿（只跑 Holo|Panel，不跑全量）：PanelLayout3DTests 15 / PanelStackLayoutTests 14 / HoloMotionTests 7 / HoloPanelViewTests 13 / 其他含 Holo|Panel 的类 7，合计 56",
+      "command": "dotnet test tests/WinQuick.Core.Tests --filter \"Holo|Panel\" --nologo",
+      "durationMs": 3000,
+      "result": "pass",
+      "output": "已通过! - 失败: 0，通过: 56，已跳过: 0，总计: 56"
+    },
+    {
+      "item": "AC3 #24 残留清零：EntranceOpacityFrames / HoloFlickerMs / HoloFlickerDipA / HoloFlickerDipB / holoFlicker* 在 src/、tests/、design/ 的代码与令牌里零引用（只剩三条文档说明行，见变更单）",
+      "command": "grep -rn \"HoloFlickerMs|HoloFlickerDip|holoFlicker\" --include=*.cs --include=*.json src/ tests/ design/（排除任务 #24 说明行）",
+      "durationMs": 1000,
+      "result": "pass",
+      "output": "无匹配（exit 1）；EntranceOpacityFrames 仅出现在类头/方法注释与 tokens 注释里"
+    },
+    {
+      "item": "AC4 tokens.json 可解析（holoFlickerMs/DipA/DipB 三键已删，注释行补任务 #24）",
+      "command": "python -I -c \"import json;json.load(open(r'design/tokens.json',encoding='utf-8'));print('tokens-json-ok')\"",
+      "durationMs": 500,
+      "result": "pass",
+      "output": "tokens-json-ok"
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 0,
+    "note": "五条修复的机判下限已过；题带贴合、生长倒角、快捷盘左缘、子盘长标签、入场无闪这五项观感归用户实测（未 publish、未启动产品 exe）",
+    "deferred": "AC5 观感实测=用户；#23 的「长英文标签不截断」只在几何上成立（单列 300 宽、标签 MaxWidth≈220–230 单位），像素级可读性仍由用户判定"
+  }
+}

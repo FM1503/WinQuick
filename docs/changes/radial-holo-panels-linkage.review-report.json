@@ -1,0 +1,62 @@
+{
+  "verdict": "pass-with-issues",
+  "issues": [
+    {
+      "severity": "P1",
+      "file": "preview/holo-panels-preview.html",
+      "line": 291,
+      "dim": "缺陷",
+      "desc": "q3 flat 版落定即破坏子行交互：renderChildFlat 的顺序是先 morphChildPoly（290 行只添加生长多边形）、再 547-558 添加子行命中多边形（透明填充+监听），而 done()（291 行）在约 360ms 后把 chamfer 子盘本体（url(#holo)，m4 档面板填充 rgba(238,241,245,0.96) 近不透明）、drawCorners、headBand 追加到 flatsvg 末尾——后添加兄弟元素绘制在上层，子行命中多边形从此被本体盖住：悬停高亮（syncCursorFlat 设的 fill/stroke）视觉不可见，pointerenter/click 也被本体吞掉（SVG 命中取最上层绘制元素，本体无监听）。其余五档本体在 544 行先画、子行后画（z 序正确），唯 q3 反序。q3 仅 flat 版实现（CSS 版如实标注回退翻出），且 flat 为默认渲染版，用户实操挑档（AC3）时 q3 档子项悬停/点击链路失效，属该档核心行为错误。修复于链尾不存在（fix1/fix2/fix3 均未触碰此函数）。",
+      "suggestion": "done() 里把本体/边角/headband 插到子行多边形之前（如记录 firstChildRowPoly 后 insertBefore），或在 renderChildFlat 中 q3 档把 it.c.forEach 的行命中层延后到 done() 再建；亦可在 done() 末尾对 flatChildRows.forEach(f=>f.poly.parentNode.appendChild(f.poly)) 重新提层。"
+    },
+    {
+      "severity": "P1",
+      "file": "preview/holo-panels-preview.html",
+      "line": 292,
+      "dim": "安全性能",
+      "desc": "morphChildPoly 的 rAF 循环+setTimeout(done) 无代际令牌、无取消路径：hideChild（585-589）、换档处理器（683-688 重跑 renderChildFlat）、现状轮盘切换均不能终止在途 morph。①收起子盘时 .cgone 被清掉（290 行的生长多边形同被移除），但 done() 仍会在约 360ms 后把子盘本体+角括+标题条画回 flatsvg——收起后出现无行、无监听（但盖住主盘区域）的鬼影面板体，直至下一次 renderChildFlat/hideChild 的 .cgone 清理才消失；②快速连续悬停不同分组会并行多条 rAF+timeout 链，前一代 done() 以旧闭包 cq（旧档位 childGap 算出的旧 px）重复追加本体，形成与现子盘错位 14~50px 的残体。同一 polygon 无多循环覆写（每代各自持有 p），但计时器叠加与错位补画是确凿的失控路径。修复于链尾不存在。",
+      "suggestion": "模块级 let morphGen=0；morphChildPoly 内 const g=++morphGen；fr 与 done 首行 if(g!==morphGen)return;。hideChild 里 morphGen++ 即可作废在途动画；换档/跨行重跑 renderChildFlat 时新代自动作废旧代。"
+    },
+    {
+      "severity": "P2",
+      "file": "preview/holo-panels-preview.html",
+      "line": 426,
+      "dim": "缺陷",
+      "desc": "<NL> 转录痕迹（链尾仍存在，本轮引入部分）：变更表序号 1/3/4/5/6 新内容以 <NL> 起头，替换后在 426、429、535、540、545、725 各留一行多余空行（725 与原有 724 空行叠成双空行）。无功能影响，纯转录残留；hideChild（587/588）、drawOldWheel（654）、selfCheck（733）处的空行为 fix1/fix3 轮引入，见各自报告。",
+      "suggestion": "后续轮整行改写时顺手删除连续空行；或在变更表新内容中不用 <NL> 起头。"
+    },
+    {
+      "severity": "P2",
+      "file": "preview/holo-panels-preview.html",
+      "line": 252,
+      "dim": "缺陷",
+      "desc": "renderBandPaths（253-274）与 polyLen（251）成为零调用死代码，且 252 行注释仍以现在时宣称「三支 accent 同色错时一次性生长」的旧语义——c 系删除后该句描述的是已不存在的调用面。变更单第 16 行已自声明「renderBandPaths 保留但 q 系不再调用」，属知情保留，非越界；但保留的误导性注释与 q 系六档注释块（275-281）紧邻，背靠背阅读易混淆现行渲染路径。",
+      "suggestion": "给 renderBandPaths/polyLen 注释加「（已停用：q 系无调用面，仅历史参考）」字样，或直接删除（bandsvg 渲染已由 bandEl/drawBandCommon 全权承担）。"
+    }
+  ],
+  "notes": [
+    "链上事实转述（已由后续轮修复，按规则计入 note 非 issue）：序号 8 新内容单元格含未转义 ASCII 竖线（==\"q2\"||…），splitPipeRow 截断致 drawBandCommon 丢失 q1/q4/q5/q6 分支与闭合——由 fix2 整块重建修复；序号 1 旧行数按 11 行计、band6 原块实占 12 行（含块末 const el 行），替换后出现两行 const el 同作用域重复 const 致整页 SyntaxError——由 fix1 序号 1 删除重复行修复（现状 744 行仅存一行）。本轮交付物按链尾态判定，故上述两点不计入本轮 issues。",
+    "q 系六档 flat/css 双链连通核查：q1/q4/q5/q6 走 drawBandCommon（flat 经 559 drawBandPath，css 经 457-459 锚点），q2 双链分别走 childShadowQuads+svgPoly（541，层序正确压在子盘体下）与 el.style.boxShadow（431），q5 双链标题分别 546 flatLabel（宽度 120→150 同步放宽）与 430 panelDiv head，q3 生长仅 flat（542-543），CSS 版回退 -78° 翻出动画——变更单第 15/28 行与页头 v3.2 注释均如实标注「仅预计算版实现，CSS 版回退翻出」，标注属实。",
+    "几何抽查结论：q1 尖角 bx=tgt[0]+3 底边压进子盘左缘 3px、高 20px，与 Bootstrap/Radix arrow 语义一致；q4 卷序 [rowTop,rowBot,cq[3],cq[0]] 为简单四边形（下行→左移→上行→右移）无自交，transformOrigin 0% 50% 自左缘生长正确；q6 收腰舌 [t,(t+12,+3),(bb+12,-3),bb] 远端两侧各收 3px，行高 RH≈40px 下不自交，伸 12px 后距 childGap=18 的子盘左缘留 6px 指向间隙，语义自洽；q5 色标 rect 于 cq[0] 下移 5..25px、x 内收 3px，落在标题区内。childGap/lerpQuad/childShadowQuads 三纯函数无副作用、端点恒等数学正确（t=0/t=1 逐分量恒等，已实跑 _verify 佐证）。",
+    "页头出处核查：v3.2 注释（15 行）与代码注释块（275-281 行）六档出处齐备，q1 Bootstrap/Radix、q2 MS Menu flyout 标官方实锤，Fluent/Material 官方页抓取失败标通识级、Material 高程/q5 面包屑/q6 卯榫标社区级——标注层级与变更单第 15 行理由陈述一致，无虚标。",
+    "selfCheck 副作用核查：4 条 q 断言以 keep/e0 保存恢复 state.band 与 __errors 基线，finally→(fix1 后)显式恢复并清空 bandsvg（736-737），q4 的 WAAPI 动画随 innerHTML 清空回收、无定时器/全局态残留；逐档 try/catch（fix1 落地）使某档 0 节点或抛错可同时点亮断言 1（res 计 0）与断言 4（__errors 增长），配合 _verify 判红词表闭环，可失败性成立。"
+  ],
+  "summary": {
+    "p0": 0,
+    "p1": 2,
+    "p2": 2,
+    "checked": [
+      "AC1 变更表编译+应用（10 patches）：通过——rollback 快照链 diff 与变更表 10 条逐一对照，序号 2/3/4/5/6/7/9/10 落地无差；序号 1/8 转录事故见 notes（已修复，链尾态通过）",
+      "AC2 原型页逻辑自检含 q 系四断言：通过——链尾本机复跑 node preview/_verify.mjs，16 行全绿 exit 0，含「q1/q4/q5/q6 逐档出字 q1:1 q4:1 q5:1 q6:1」「q2 阴影=三层偏移四边形」「q3 生长插值端点恒等」「关联标示渲染无脚本错误」，与任务书 AC2 预期逐条对应",
+      "q 系六档 flat 与 css 两条渲染链接通：部分通过——六档双链分发齐备；唯 q3 flat 版 done() 补画盖住子行命中层，该档实操悬停/点击失效，记 P1-1",
+      "默认 q1：通过——state.band:\"q1\"（336 行）与 HUD q1 档 class=\"opt on\"（203 行）一致",
+      "childGap 间距分档（q2=-10/q1=26/q6=18/其余 40）与换档即时重画：通过——284 行；band 处理器（683-688）不重建整盘、展开态走 renderChildFlat/renderChildCSS 即时重画、q3 换档即重播生长、未展开仅清空 bandsvg",
+      "☰ 关联标示六项缩略图与 hint：通过——203 行六档 SVG 缩略图与「q2、q3、q5 完全无连线」hint 在位",
+      "页头 v3.2 出处注释（官方实锤/通识级标注齐备如实）：通过——见 notes 第 4 条",
+      "selfCheck q 系四条断言与任务书一致且可失败：通过——四断言在位；catch 分支出 [sb,0]+__errors 双红路径；无副作用残留",
+      "morphChildPoly 动画生命周期：未通过——无代际令牌/取消路径，收起与跨行时鬼影补画，记 P1-2",
+      "执行书符合度：通过——全部 hunk 均出自变更表 10 条清单，无执行书外改动；_verify.mjs 非本轮 touched",
+      "分级合规（tier M）：通过——单文件原型功能调整、无新建文件、无接口/依赖/配置变更；review-lint 的 fileset 命中均为 docs/、preview/ 未跟踪工件被误计入 diff，非代码越权，不计语义问题"
+    ]
+  }
+}

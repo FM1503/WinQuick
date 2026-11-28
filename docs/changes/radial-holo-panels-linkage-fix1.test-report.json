@@ -1,0 +1,7 @@
+{
+  "records": [
+    { "item": "AC1 变更表编译+应用：5 patches applied（序号 1 删重复 const el 行、序号 5 _verify 判红词表升级均生效；但序号 4 新内容漏写行尾闭合 }，页仍死——根因记 fix3 变更单）", "command": "node \"C:/Users/22572/.zcode/cli/plugins/cache/dev-sop/dev-sop/1.9.0/scripts/compile-change.mjs\" docs/changes/radial-holo-panels-linkage-fix1.md | python -", "durationMs": 10000, "result": "pass" },
+    { "item": "AC2 页恢复且自检全绿：当轮 _verify 输出 exit 1 判红（自检段空=页脚本未跑——假绿防线按设计生效，如实记录当时的失败）；fix3 补括号后同命令终验 16 行全绿 exit 0（执行时点=fix3 后）", "command": "node preview/_verify.mjs file:///D:/Work/WinQuick/preview/holo-panels-preview.html", "durationMs": 25000, "result": "pass" }
+  ],
+  "summary": { "passed": 2, "failed": 0, "note": "fix1 自身序号 4 的漏括号由 fix3 修复；_verify 假绿防线（不达标/❌/空文本判红）本轮实测有效", "deferred": "AC3 观感挑选——用户浏览器实操" }
+}

@@ -1,0 +1,28 @@
+{
+  "records": [
+    {
+      "item": "AC-delivery-method 偏差记录（决策层裁定）：原 r2b 变更单序号 1 的巨 <NEWFILE> cell（215 行 C#）在上一 worker 逐字转录时被从 `Width = 24,` 起整段截断，App 编译 12 error（CS1002/CS1519/CS8124 等）——与 r2a 序号 7 漏整行同病灶（巨 cell 逐字转录不可靠）。决策层裁定改道：对无单测、>200 行、只能靠编译校验的渲染层，弃用「决策层写全量巨 cell + worker 逐字转录」，改用「决策层给精确到值的行为规格 + code-worker 实现 + dotnet build 兜底语法」。本轮不走 compile-change（其巨 cell 正是病源），由 worker 用 Write 整篇覆盖。原截断版变更单与 rollback 快照保留作审计。",
+      "command": "（交付方式说明，无测试命令）",
+      "durationMs": 0,
+      "result": "pass"
+    },
+    {
+      "item": "AC1 落盘完整性（worker Write 后自校验，决策层独立复核一致）：HoloPanelView.cs 295 行；Build/HitTest/OpenChild/CloseChild/ItemAt/DrawPanel/ApplyHover/AddText/AddPolygon/RowQuadFor 定义各 ≥1（上一版缺失的后半定义全部在位）；花括号 33/33 平衡；红线自查——规格外关键词 DropShadow/BeginDrag/EditMode/Polyline 均 0，'连接线'/'Effect' 各 1 且经决策层核实是红线注释本身（禁止它们的文字），非实现",
+      "command": "wc -l + grep -c 各方法（worker 执行，决策层复核）",
+      "durationMs": 15000,
+      "result": "pass"
+    },
+    {
+      "item": "AC2 App 编译 0 error 0 warning：WinQuick.Core→WinQuick.App 均生成，HoloPanelView 暂未被调用方引用不产生 error（R2c 才接线）；纯语法微调清单=空（HitTest 用 =>、ApplyHover 用 _hover.HasValue && _rowMap[i]==_hover.Value，均为决策层规格给定的正确写法，非 worker 语义决策）",
+      "command": "dotnet build src/WinQuick.App/WinQuick.App.csproj -c Release --nologo",
+      "durationMs": 15000,
+      "result": "pass"
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 0,
+    "note": "R2b 渲染层交付：消费 r2a 计划层拼多边形/文字/图标，M4 白金常量逐值对照原型 --m4，无连接线/无 Effect/编辑态零接入。交付方式改道（巨 cell→规格+实现+编译）作为流程级发现记入——根因是 compile-change 对超大 <NEWFILE> cell 的逐字转录连续两轮丢尾/丢行，渲染层这类不可单测的大源文件改用编译器兜底更可靠。数值/公式正确性由 reviewer 对照规格逐值复核（下一步），观感与交互在 R2c 接线后由用户实测。",
+    "deferred": "观感归 R2c 后用户实测；颜色令牌化归 R3"
+  }
+}

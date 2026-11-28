@@ -1,0 +1,9 @@
+{
+  "records": [
+    { "item": "AC0 新判据全满足（决策层裁决版）：函数名 grep=2（表行+expect 各 1，互证在位）、<NL> 总量=108、序号 5 行=1、<NEWFILE>=1、8728B——防线词面互斥第二例，判据已按「表内出现次数」语义重定义", "command": "grep/wc 五项（任务书第 0.5 步裁决版）", "durationMs": 5000, "result": "pass" },
+    { "item": "AC1 补丁应用：5/5 全部落盘（EdgeGap=18、行心右缘插值、Builder doc 修正、头注数值、测试整篇覆盖——grep 决策层独立实证）；管道 exit 1 系 expect_after 第 4 串把源码注释「以代码为准并回填注释」误登记到测试文件名下（决策层第三笔同类错误，应用后假中断、零副作用）", "command": "node \"C:/Users/22572/.zcode/cli/plugins/cache/dev-sop/dev-sop/1.9.0/scripts/compile-change.mjs\" docs/changes/radial-holo-panels-r2a-fix2.md | python -", "durationMs": 10000, "result": "pass" },
+    { "item": "AC2 计划层单测全绿：失败 0、通过 7（钉值倾斜感知版：左缘插值钉行带、中心 82+右缘 177 双钉缘距、行心右缘 TR..BR 交叉式、夹取 263、同列纵向序+半盘宽横距、层序对照、题带 null；执行主体=决策层直跑，AGENTS.md §2 只跑改动相关）", "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelStackLayoutTests --nologo", "durationMs": 30000, "result": "pass" },
+    { "item": "AC3 公式层回归锁不受影响：失败 0、通过 13（决策层直跑）", "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelLayout3DTests --nologo", "durationMs": 30000, "result": "pass" }
+  ],
+  "summary": { "passed": 4, "failed": 0, "note": "r2a 三轮链闭合：转录漏行（fix1）→ 钉值/源码三处原型不符（fix2 定案：逐角投影左右缘同 t 不等高、EdgeGap 以原型代码 18 为准、行心右缘中点插值）→ 7+13 全绿。expect_after 连错三次的形态各不同（笔误缺字/词面互斥/文件归属错），全部发生在应用后、零破坏，但流程教训=断言串必须逐字对交付文本且核对归属文件。", "deferred": "观感与交互归 R2b/R2c 落地后用户实测（AGENTS.md §1）" }
+}

@@ -1,0 +1,7 @@
+{
+  "records": [
+    { "item": "AC1 补丁编译+应用：3 patches applied（L52-54 同式三行→独立手算钉值、L47 注释措辞修正、L29 倾角反号真防线；决策层对 226.175 做了数学复核：sR=900/938.707=0.95876、TR.Y=148.516、t=81/316、Δy=302.969→226.176 落 226.175±0.01 内；对反号防线复核：tilt>0 时 band[1].Y148.5>band[0].Y134.9 真、反号即假=真能防）；中间事实：上一版变更单序号1 行号51/锚点「行心 y」配错行（真实 L47 注释、L52-54 断言），compile-change 锚点不匹配即中断、测试文件未被改动零副作用，本修订版据 sed 实况勘准 L29/L47/L52 重跑", "command": "node \"C:/Users/22572/.zcode/cli/plugins/cache/dev-sop/dev-sop/1.9.0/scripts/compile-change.mjs\" docs/changes/radial-holo-panels-r2a-fix3.md | python -", "durationMs": 10000, "result": "pass" },
+    { "item": "AC2 计划层 7 案全绿：失败 0、通过 7（含 L31 反号真防线、L57 独立手算钉值 226.175、L50 注释正源；决策层直跑 dotnet test，AGENTS.md §2 只跑改动相关）", "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelStackLayoutTests --nologo", "durationMs": 15000, "result": "pass" }
+  ],
+  "summary": { "passed": 2, "failed": 0, "note": "fix3 处置 r2a-fix2 链审 P1（倾角反号假防线——旧 band[1].Y>q[0].Y 反号照绿、20 案无倾角符号防线）+ P2（CenterY 与 Builder 同式=自洽循环）：改 band[1].Y>band[0].Y 真防线 + 226.175 独立钉值 + L47 措辞去不实声明。源码零改动，仅测试三处。修订版行号勘准教训：跨相邻注释/断言块必须 sed 逐行对真实行号，不能凭印象配 L51。", "deferred": "无（fix3 是 r2a 链审遗留 P1/P2 的闭环）" }
+}

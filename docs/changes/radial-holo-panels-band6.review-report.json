@@ -1,0 +1,65 @@
+{
+  "verdict": "pass-with-issues",
+  "issues": [
+    {
+      "severity": "P1",
+      "file": "preview/holo-panels-preview.html",
+      "line": 282,
+      "dim": "符合度",
+      "desc": "c0「现状对照」档在 css 渲染链与原三支光路行为不一致：drawBandCommon 的 c0 分支统一用 a.cq 计算 midL=[(cq[0][0]+cq[3][0])/2,(cq[0][1]+cq[3][1])/2]，即主线终点 y=子盘 AABB 垂直中心；而原 renderChildCSS 显式取 midL=[chR.l+6,from[1]]（终点 y=悬停行中心 rowR.cy），且原处注释明确标注「主线严格水平——旧版取 rotateY 面板 AABB 中心成斜线，已取证定性」。改造后 css 版 c0 恰好回退到被取证否决的锚点取法；另两翼端点内收由 6px 变 2px、busX 基准随 chR.l+6→chR.l+2 微变。flat 版 c0 与原 drawBandPath 逐点全等，无此问题。对照档的失真会轻微污染用户六档背靠背对比的公平性（现行数据下偏差为个位数 px，属小但确凿的规格偏离——变更单第16行自声明「c0 保留现状作对照档」）。",
+      "suggestion": "让 css 锚点块（line 460-463）显式传入 c0 专用终点（如 midL:[chR.l+6,from[1]] 或复用 tgt 的水平语义），drawBandCommon c0 分支优先采用之；或直接在 c0 分支用 a.from[1] 作为 midL 的 y，保持两版 c0 主线水平。"
+    },
+    {
+      "severity": "P1",
+      "file": "preview/holo-panels-preview.html",
+      "line": 727,
+      "dim": "测试",
+      "desc": "「六档渲染无脚本错误」断言对其针对的失败模式（某档同步抛错）不可报红：try{forEach(drawBandPath)}finally{} 无 catch，若任一档渲染同步抛错（如 c3 的 getTotalLength 异常、坐标 NaN 引发的属性设置异常），异常穿透 finally 中止整个 selfCheck IIFE——line 731 的 el.textContent 永不执行，自检面板变空白；而 _verify.mjs 判红关键词为 /✗|出错|失败/，空字符串同样命中不了，最终 exit 0「全部通过」——同步抛错从「红」变成整页自检静默消失的假绿。同时该页 T() 的失败文案是「❌」与「共 N 行不达标」，也不命中 _verify 的判红正则（此为 _verify 既有缺陷，但新断言把 DOM 渲染风险引入了原本纯数学的 selfCheck，放大了后果）。节点数 0 档可显示 ❌ 行但同样不会使 exit code 变红。",
+      "suggestion": "forEach 体内逐档 try/catch：try{state.band=sb;drawBandPath(...);cnts.push(bandsvg.childNodes.length);}catch(err){cnts.push(0);window.__errors.push(sb+':'+String(err));}——保证两行 T() 总能执行且抛错档计入 cnts=0 与 __errors；另建议单独工单把 _verify 判红正则扩为 /✗|❌|出错|失败|不达标/。"
+    },
+    {
+      "severity": "P2",
+      "file": "preview/holo-panels-preview.html",
+      "line": 585,
+      "dim": "缺陷",
+      "desc": "bandsvg 清理在两条路径有残留（均为本轮之前既有，非本次引入，但与六档特性叠加后更明显）：① hideChild() 的 flat 分支（line 585）只移 .cgone/.cgoe 不清 bandsvg——flat 模式悬停收起子盘后上一档连接线滞留；② drawOldWheel()（line 650-651）不清 bandsvg——子盘展开态直接切「现状轮盘」时连接线悬浮在轮盘上。css 分支与 buildCSS/buildFlat/rebuild 均清理正确；本轮 band 处理器（line 682-683）未展开时清空、old 模式早退也正确，但无法补救上述两条既有漏网路径。",
+      "suggestion": "hideChild flat 分支与 drawOldWheel 各补一句 bandsvg.innerHTML=\"\"（一行级改动，可并入后续小改）。"
+    },
+    {
+      "severity": "P2",
+      "file": "preview/holo-panels-preview.html",
+      "line": 682,
+      "dim": "缺陷",
+      "desc": "css 模式换档走 renderChildCSS()：子盘每次换档重放 -78°→终态翻出动画（260ms transition），并非验收标准语义上的「无缝」——背靠背对比时子盘会先翻一次再显示新线；flat 模式为真无缝。另外 renderChildCSS 重进时 cssRefs.childRows 不重置（既有问题），旧行元素引用随换档累积。",
+      "suggestion": "可接受为原型限制；若要更贴近「无缝」，css 换档路径可临时禁用子盘翻出 transition（如传参给 renderChildCSS 跳过动画），并在 renderChildCSS 顶部 cssRefs.childRows=[]。"
+    },
+    {
+      "severity": "P2",
+      "file": "preview/holo-panels-preview.html",
+      "line": 723,
+      "dim": "测试",
+      "desc": "selfCheck 六档块的样本行 layoutData().main[1] 仅在默认布局 \"b\" 下有效（main[1]=工具，13 子项双列）；selfCheck 是加载期一次性 IIFE，当前不存在布局切换到 \"a\" 后重跑的调用点，故不触发——但若 main[1]（谷歌浏览器，无 .c），line 723 的 itx.c.length 会抛 TypeError 并连带整段自检消失。属备注级隐患。",
+      "suggestion": "在 line 721 注释中标明「样本行取默认布局 b 的 main[1]；若 selfCheck 改为可重跑需先守卫 hasKids(itx)」，或写死用 MENU 中含子项的稳定样本。"
+    }
+  ],
+  "summary": {
+    "p0": 0,
+    "p1": 2,
+    "p2": 3,
+    "checked": [
+      "AC1 变更表编译+应用（7 patches/expect_after 4 子串）：通过——以 rollback.json 解码原文与现状文件做 unified diff，143 行差异与变更表 7 条逐一对应（页头注释/HUD/state/flat 分发/css 锚点/band 处理器/selfCheck），expect_after 四子串均在位",
+      "AC2 原型页自检全绿含两条新断言行：通过——本机复跑 _verify，14 行全绿，「六档连接线逐档出字 节点数 6/3/1/2/2/7」（c0=6、c1=3、c2=1、c3=2、c4=2、c5=7，与静态推算一致），test-report 与实测一致",
+      "六档在 flat 与 css 两条渲染链接通：通过——flat drawBandPath→drawBandCommon（line 327），css renderChildCSS→drawBandCommon（line 461），分发六分支齐备；唯 c0 的 css 现状保真偏差记 P1-1",
+      "默认 c1：通过——state.band:\"c1\"（line 343）与 HUD c1「opt on」（line 201）一致；c1 亦为 drawBandCommon 默认 fallthrough 分支",
+      "换档无缝重画：基本通过——band 处理器（line 678-683）不 rebuild 整盘、old 早退、未展开清空，逻辑正确；css 模式子盘翻出动画重放记 P2-4",
+      "页头注释出处齐全如实且社区级已标注：通过——line 13/276-277 五档出处齐备，c2 标「观感社区级出处，如实标注」、c5 标「社区级」；spec line 40 Q3「连接光带」原文核实存在，引用属实",
+      "c0 与原三支光路行为一致：部分通过——flat 逐点全等；css 主线终点 y 由 rowR.cy 变 AABB 中心、违背文件内旧取证注释，记 P1-1",
+      "drawBandCommon 边界核查：通过——c2 polygon 卷序（TL→BL→BR→TR 简单四边形无自交，fill-box 左缘原点生长正确）；c3 getTotalLength 常规路径无 NaN；c4 亮边线 cq[0]→cq[3] 在 flat 同 zL 为垂直线、端点正确；c5 贴角臂长 12 沿邻边截取，边长远大于 24 无回折；flat seg() 对 tgt/tgtTop/tgtBot 均夹 0..1，退化贴角可画",
+      "hideChild/rebuild/渲染版切换/old 轮盘 bandsvg 清理：部分通过——buildCSS(398)/buildFlat(491)/hideChild-css(584)/band 处理器(683) 清理正确；hideChild-flat 与 drawOldWheel 残留为既有问题记 P2-3",
+      "动画节点泄漏/事件重复绑定：通过——bandsvg 入口先清空、WAAPI 动画随元素卸载回收（renderBandPaths 的 head.remove 定时器对已摘除节点为无操作）；band onclick 为赋值式且 HUD 静态，无重复绑定",
+      "两条新断言可失败性：未通过——同步抛错穿透 try/finally 抹掉整段自检且 _verify 判红正则不覆盖 ❌/空输出，实际形成假绿通道，记 P1-2",
+      "执行书符合度：通过——实际改动逐 hunk 对应执行书 7 条清单，无执行书外私自改动",
+      "分级合规（tier M）：通过——changed-files 单文件、无新建文件、无接口/依赖/配置变更，属单项目内原型功能调整；review-lint fileset 命中均为 docs/ 流程工件未跟踪被误计入 diff，非代码越权，不计语义问题"
+    ]
+  }
+}

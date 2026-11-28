@@ -1,0 +1,55 @@
+{
+  "verdict": "pass-with-issues",
+  "meta": {
+    "slug": "radial-holo-panels-r2c-c1e",
+    "tier": "M",
+    "review": "quick",
+    "date": "2026-11-24",
+    "method": "当前文本逐块核对（工作区叠加 r3a/r4a/r4b，未用 HEAD diff）；review-lint 脚本不存在（scripts/review-lint.mjs 缺失），机器预检跳过",
+    "note": "审查期间文件行号因并行改动漂移（±2 行），锚点按写入时刻文本给出"
+  },
+  "issues": [
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.App/Radial/RadialWindow.cs",
+      "line": 932,
+      "dim": "缺陷",
+      "desc": "_holoDown/_holoPressed 的清理只发生在 HandleHoloClick 消费点（525/526、523/524），窗口级 ResetInteraction()（932-936）与 holo 重建（RebuildHolo ~507-513）均不复位这两个旗标。可达残留路径：按住期间窗口 Park（失焦释放鼠标捕获致 MouseUp 未送达）→ _holoDown 残留 true、_holoPressed 带旧值进入下一轮；下一轮若出现『抬起无按下』（热键唤出后在盘上松手），残留旗标放行该次抬起——pressed=null+released=null 会误触 DismissRequested，X==X 精确碰撞会误派发（低概率，多为巧合落点相同）。正常路径下 WPF 隐式捕获保证抬起必达并消费，影响面小，故 P2；但变更单自己列的『Park 唤出无残留』恰依赖这一点。",
+      "suggestion": "在 ResetInteraction() 内一并 `_holoDown = false; _holoPressed = null;`（与 _holo?.ResetInteraction() 同段），使旗标生命周期与窗口级复位闭合。"
+    },
+    {
+      "severity": "P2",
+      "file": "docs/changes/radial-holo-panels-r2c-c1e.md",
+      "line": 44,
+      "dim": "测试",
+      "desc": "验证节预期『_holoDown 计数=4』与变更单自身序号 1 矛盾：序号 1 的新文本把 _holoDown 写进了 67 行注释自指，`grep -c` 实际=5（67 注释、72 声明、525 守卫、526 消费、1218 置位）。执行方未凑数删注释、在 c1e.test-report.json AC1 中如实登记 5 并固化『grep 计数须含注释自指』口径——处置正确；但变更单文本的预期值仍是不实口径，属变更单瑕疵。计数=4 仅在『剔除注释』的替代口径下成立。复位行计数=1 吻合，两份 JSON node parse 实测 both-parse-ok 吻合。",
+      "suggestion": "后续修订变更单验证节为『grep -c 预期=5（含注释自指）』，或明确标注剔除注释的代码语义口径=4，避免第三轮再触发同型计数争议。"
+    }
+  ],
+  "block_verification": {
+    "1": "RadialWindow.cs 65-72：_holoPressed 注释扩写 + _holoDown 声明，与序号 1 新文本逐字一致 ✓",
+    "2": "OnMouseLeftDown holo 分支（~1216-1221）：_holoDown = true 置位后记录落点，一致 ✓",
+    "3": "HandleHoloClick（~521-527）：旧守卫 `pressed is null ||` 已删，新守卫 `if (!_holoDown) return; _holoDown = false; if (released != pressed) return;`，死分支修复语义成立 ✓",
+    "4": "ResetInteraction（~932-936）：_holo?.ResetInteraction() 已接线；HoloPanelView.ResetInteraction 方法存在（HoloPanelView.cs:214）；『_view 两行无害空转』抽查属实——RadialRingVisual.ResetInteraction 仅状态自清理（EndDrag/_bulge/复位 _hover），无 GetPosition，对已分离树不抛 ✓",
+    "5": "c1d.test-report.json summary.note：收回措辞与序号 5 新文本逐字一致，原『已在点击刀接线』不实措辞已消失，JSON parse ok ✓",
+    "6": "c1b.test-report.json summary.note：收回措辞与序号 6 新文本一致，原『盘外/右键=DismissRequested』已消失，JSON parse ok ✓"
+  },
+  "isomorphism_check": "『轮盘同构路径会关』实证：HandleLeftDown 置 _pressed=hit（含 Outside 非 null），HandleLeftUp 等值放行后 HandleClick case HitZone.Outside → DismissRequested（编辑态先退编辑，面板形态无编辑态不适用）；反悔方向（按下项+盘外抬起、按下盘外+项上抬起）两侧均 return 不动作——跨形态语义确证同构",
+  "tier_compliance": "3 个 changed-files 全为修改、无新建、无 UI 文件、单项目内缺陷修复——tier M 判据合规；c1e.test-report.json 为流程产物与既往各轮同模式，不计入功能面",
+  "scope_note": "行号漂移显示 r3a/r4a/r4b 并行改动仍在写入本文件；c1e 六块之外的改动不在本次审查范围，未审计",
+  "summary": {
+    "p0": 0,
+    "p1": 0,
+    "p2": 2,
+    "checked": [
+      "盘外按下+盘外抬起=Dismiss 死分支修复——通过（守卫旗标分离，null==null 由 == 放行）",
+      "窗口级 ResetInteraction 接线 _holo?.ResetInteraction()——通过（c1d 不实登记已兑现并收回）",
+      "旗标生命周期置位/消费对称——通过（同置同消，(false,非null) 不可达态）；Park 残留清理未闭合——P2#1",
+      "变更单验证节 grep 口径——复位行=1 吻合、JSON parse 吻合；_holoDown=5 vs 预期 4 系变更单预期值自身漏算注释自指——P2#2",
+      "两份 test-report 收回措辞逐字落盘且 JSON 合法——通过",
+      "轮盘/面板堆 dismiss 同构性——通过（实证 Outside 分支）",
+      "tier M 合规——通过",
+      "越界实现抽查——通过（六块内无夹带；范围外并行轮次未审计）"
+    ]
+  }
+}

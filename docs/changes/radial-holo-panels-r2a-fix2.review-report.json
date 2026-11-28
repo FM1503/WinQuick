@@ -1,0 +1,98 @@
+{
+  "verdict": "pass-with-issues",
+  "issues": [
+    {
+      "severity": "P1",
+      "file": "tests/WinQuick.Core.Tests/PanelStackLayoutTests.cs",
+      "line": 29,
+      "dim": "测试",
+      "desc": "断言 2「Assert.True(band[1].Y > q[0].Y) // 右缘起点比左缘深（tilt 语义对照：反号必红）」的可失败性声明经数值实证不成立：把主盘倾角反号（MainTiltDeg=14→-14），band[1]=201.78 仍 > q[0]=148.52，断言照绿（node 复算：正号 right(t0)=209.876/left(t0)=201.776/TL=134.894，负号 right(t0)=201.776/TL=148.515）。比较基线选错——band[1]（右缘同 t 点）对着 q[0]（左缘顶角）而非左缘同 t 点，13.6px 的左右缘差被 67px 的纵向下降淹没。grep 实证 20 案（7+13）无任何测试引用 MainTiltDeg/ChildTiltDeg 常量值（公式层测试全用字面量 14/-16），即该常量反号将 20/20 静默全绿而观感（近大远小左右缘高低）整体反转——回归锁承诺「观感对不上时先用这些数值定位谁漂了」在 tilt 符号这一维失防，且注释给出了错误的安心感。",
+      "suggestion": "改为同 t 比较：Assert.True(band[1].Y > band[0].Y)（正号 209.876>201.776 绿，负号 201.776>209.876 红）；如需再钉一层，可加 Assert.True(mo[1].Y > mo[0].Y)（TR>TL 即 tilt>0 语义）。一行改动，建议随 R2b 或单独 S 级卫生轮落地后复跑 7 案。"
+    },
+    {
+      "severity": "P2",
+      "file": "tests/WinQuick.Core.Tests/PanelStackLayoutTests.cs",
+      "line": 54,
+      "dim": "测试",
+      "desc": "ChildToolPanel 案 CenterY 钉值与 Builder L145 同式（TR..BR 插值）——评估结论：非纯自洽循环，但交叉验证强度已退化到仅接线级：它仍能抓「朴素式回退」（226.176 vs 223.0，差 3.176px≫eps 必红）、抓 t 分子/分母接线漂移（HeadHeight/MainRow/316.0 硬编码 vs Builder main.Height，常量一改即红）、抓 MainRow 用错行；但抓不住「原型概念共同误读」（Builder 与测试同时错时双绿，fix2 根因三这类错误的检出实际依赖决策层手算而非本测试）。",
+      "suggestion": "补钉独立实测数值：原型 from0（行带右段 x=0.998 中点，holo-panels-preview.html:548）i=1 手算=226.162，Builder 右缘 x=1.0=226.176，|Δ|=0.013px——建议加 Assert.Equal(226.16, c.CenterY, 0.02) 作独立锚（同案可一并钉 i=7 行心 ≈421.5 于夹取前值，若拆成可测中间量）。"
+    },
+    {
+      "severity": "P2",
+      "file": "tests/WinQuick.Core.Tests/PanelStackLayoutTests.cs",
+      "line": 70,
+      "dim": "测试",
+      "desc": "x0/x1 内缩参数与取模细节的可失败性缺口（对应审查五问之「x0/x1 漂移必红？」——答：不会必红）：①主盘 0.02/0.98（MainRowQuad）无钉——案 1 绕开 MainRowQuad 直调 RowQuad(1,0,1)，案 7 取带宽中点采样对 1% 漂移不敏感；②快捷盘 QuickRowQuad 零测试（且其 0.02/0.98 vs 原型 0.03/0.97 的偏差正是被此盲区放过，见 r2a 报告）；③子盘单列 0.03/0.97 零测试（三处子盘案全走 13 项双列）；④双列 0.5±0.02 仅 >100px 松阈值，±0.01 级漂移不红；⑤case5 能抓 col↔row 写反（X 差归 0 必红），但「row=index 漏 %Rows」不红——i=1/8/7 三条比较全部随之等量位移（实证：row=index 下 b[0].X−a[0].X 仍>100、b[0].Y 仍>row0[0].Y+5）。弱断言/凑绿嫌疑：无，唯覆盖面如实收窄。",
+      "suggestion": "各补一条端点数值断言即可闭环：主盘/快捷盘行带取 band[0].X、band[3].X 对照 Outline 左缘 +0.02/+0.98 内插；子盘加 5 项单列案断言 x 内缩 [0.03,0.97]；双列 col0/col1 带端钉 (0.02,0.48)/(0.52,0.98)；row=index 类漂移用「i=8 与 i=1 同 row 等高」断言补钉（fix1 版有此断言，fix2 因逐角不等高被删——改为 |b[0].Y 对应 row1 带| 的同列参照即可）。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.Core/Radial/PanelStackLayout.cs",
+      "line": 113,
+      "dim": "符合度",
+      "desc": "序号 3 新内容以单元格首格起头，EdgeGap 常量行落盘顶格（丢 4 空格缩进），与块内其余 7 个常量不齐（快照 diff 实证）。同形态问题 r2a（PanelLayout3D 两行）与 linkage-fix5（原型 740 行）已各留档一次，为表格转录管道限制的第三次复发，代码值本身（18）经原型 QUICK_X=82 反算验证正确。",
+      "suggestion": "补回缩进（一行）；管道根治同 r2a 报告建议。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.Core/Radial/PanelStackLayout.cs",
+      "line": 100,
+      "dim": "符合度",
+      "desc": "序号 1/2/4 新内容以 <NL> 起头，在 100、119、143 三处造出多余空行：100 与 119 位于 /// 文档注释块中间（把连续注释行切断为两段），143 位于方法体内 t 与 mo 之间。无构建影响（Core 未启用 GenerateDocumentationFile，本审 Release 复跑 0 警告 0 错误实证；变更单序号 1 首段确为 <NL> 所致，非应用错误）。与 fix5 工单自省的「新内容首部 <NL> 造空行」模式同源。",
+      "suggestion": "删除 100/119/143 三处空行（143 若为分组视觉可保留但建议删）；后续变更表对「替换整段注释」应把 <NL> 用在段内而非段首。"
+    },
+    {
+      "severity": "P2",
+      "file": "tests/WinQuick.Core.Tests/PanelStackLayoutTests.cs",
+      "line": 103,
+      "dim": "符合度",
+      "desc": "序号 5 整篇重写的 NEWFILE 正文以 `}` 直接收尾，落盘文件 EOF 无换行（diff 尾部 No newline 实证；fix1 版有尾换行，本轮重写反而倒退）。无功能影响。",
+      "suggestion": "EOF 补换行；与 r2a 报告 PanelStackLayout.cs EOF 项一并处理。"
+    },
+    {
+      "severity": "P2",
+      "file": "docs/tasks/radial-holo-panels-r2a-fix2.md",
+      "line": 12,
+      "dim": "符合度",
+      "desc": "流程面核查（审查指定项）：fix2 任务书与 r2a 同样存在 AC0 双口径——任务书列 3 项判据（=1、=1、>6000），执行按「第 0.5 步裁决版」5 项（函数名 grep=2、<NL> 总量=108、序号 5 行=1、<NEWFILE>=1、8728B）跑并留档。且任务书 3 项按现文本不可复跑：①特征串 QuickPanel_PrototypeEdgeGap18 在变更单表行+expect_after 各出现 1 次，实测 grep -c=2≠预期 1；②`grep -c \"^\\\\| 5 \\\\|\"` 经 shell 解转义后为 BRE `\\|`（选择算符），本审实测命中 45 行（全文件行）≠1——判据写法本身坏了，执行时用的另一版本。文档级问题，交付物无恙。",
+      "suggestion": "同 r2a 报告建议：AC0 与第 0.5 步收敛为单一口径源；判据命令须用未转义字面竖线 `^| 5 |` 实测出数后再写入任务书；特征串判据按「表内出现次数」定义时把次数写进判据名，避免 =1/=2 互斥。"
+    },
+    {
+      "severity": "P2",
+      "file": "docs/changes/radial-holo-panels-r2a-fix2.md",
+      "line": 37,
+      "dim": "符合度",
+      "desc": "已定责项残留核验（expect_after 第三次笔误·文件归属错）：第 4 串「以代码为准并回填注释」实存于源码 PanelStackLayout.cs L113 注释，测试文件对应词面是「以代码为准；」——归属错未修，本审实测按现单复跑验证命令 expect_after 仍 FAIL、exit 1，AC1 预期「OK: 5 patches applied」以落盘单形态永不可复现（补丁应用先于断言、5/5 逐字节在位、零破坏的裁决结论经快照链证实成立；重跑若发生在现态上则会因行号/锚点漂移先失败，无重复应用副作用）。",
+      "suggestion": "不改历史变更单正文的前提下，在单尾以勘误注记行（或 review-report 留档，本条即完成）声明该串正确归属=PanelStackLayout.cs；流程教训沿用 fix2 test-report 自省（断言串逐字对交付文本+核对归属文件）并入下轮 AC0。"
+    }
+  ],
+  "notes": [
+    "取材方式：fix2 before=snap(fix2)、after=当前工作区，两文件 diff 全部落在变更表 5 条之内；5 条正文与 base64 解码逐字节一致（NEWFILE 行整篇比对 exact match，行号声明 141/118/112/100 系对 before 快照定位，降序应用无相互位移）。复核实测：PanelStackLayoutTests 7/7、PanelLayout3DTests 13/13、Core Release build 0 警告 0 错误，与 fix2 test-report 一致。",
+    "四维①符合度（fix2 修正项逐项）：EdgeGap=18 在位且经原型双向验证（QUICK_X=82→qx=355−255−18=82、右缘 177、缘距 18，注释「代码为准」与根因二裁决一致）；行心 mo[1]..mo[2] 按 t 插值在位；头注数值（缘距 18/QUICK_X=82）与 Builder doc 根因留档在位；测试 7 案案名与任务书承诺一致。已定责三红根因核「是否真正修好」：逐角投影当整体缩放（修：倾斜感知钉值 3 处，数值复算自洽）、EdgeGap 抄注释（修：以代码为准）、行心朴素式（修：右缘插值）——均闭环无残留（残留全部是转录格式级，P2 三条）。",
+    "四维②定量结论（审查指定项）：Builder 行心=TR..BR 右缘插值（x≡1.0）vs 原型 from0=行带右段中点（rb0 于 x=0.92..0.998 取 [1],[2] 中点，即 x=0.998 处 P(t,t)）：因 rowBandQuad 逐边线性，两者恒差 0.002×|left(t)−right(t)|；默认参数（tilt 14°、MW=320、h=316）下 |left−right|≤13.61px → 全行 |Δ|≤0.027px（i=1 实测 226.176 vs 226.162，Δ=0.013px）——远小于 1px，等价成立，可接受。另核：列序 floor(i/Rows) 对 count<7 时 ColsOf=1、SplitColumns=false 走单列 [0.03,0.97]，RowQuad row=index、无除零无空列路径✓；层序 Child→Quick→Main 与原型「后画先收」DOM 序一致✓（测试 6 人工重叠面钉住）；PanelSpec.Height 含 BottomPad 的行 t 换算与原型 mH 同构✓；mainCount=0 时 Height=44、t>1 沿 TR..BR 外插有限值、Clamp 兜底无崩溃（输入校验缺口已记 r2a 报告，不重复计数）；z=0/z=55 重叠命中语义由面序而非 z 决定，与渲染契约自洽。",
+    "四维③安全性能：原型级纯函数层，无 IPC/注册表/IO 表面，无注入面；PanelStackHit 每帧 O(n·rows) 数组分配维持 r2a 报告记录（R2b 前缓存即可，不重复计数）。通过。",
+    "四维④测试质量总判：五问可失败性——EdgeGap 回 23 必红✓（案 2 双钉 82/177）；行心回朴素式必红✓（3.176px≫eps）；列序写反必红✓（col↔row 互换 X 差归 0；但 row=index 漏取模不红，P2）；层序反必红✓（案 6 重叠面）；x0/x1 漂移不会必红（P2，案 3）；「反号必红」声明实证为假（P1，案 1）。凑绿/弱断言嫌疑：无，三红检出史本身反证断言有效。",
+    "分级合规（tier M）通过：2 文件、无新建（序号 5 <NEWFILE> 系覆盖已存在文件，不计新建）、无 UI 文件、净变更 4 行源码+测试重写，未越 M 判据；changed-files 与实际一致。",
+    "执行书符合度通过：实际改动逐条来自变更表 5 条，无 worker 私自发挥/顺手重构/exempt 滥用；「影响面 PanelLayout3D 零改动」经快照链证实。"
+  ],
+  "summary": {
+    "p0": 0,
+    "p1": 1,
+    "p2": 7,
+    "checked": [
+      "AC0 落盘自校验：执行按裁决版 5 项通过；任务书 3 项与执行双口径且 2 项判据按现文本不可复跑（P2）",
+      "AC1 5 patches applied：5/5 逐字节落盘（本审字节级实证）；expect_after 归属错致管道 exit 1 系已定责残留，复跑必再失败（P2）",
+      "AC2 计划层单测 7/7：通过（本审复跑）",
+      "AC3 公式层回归锁 13/13：通过（本审复跑）",
+      "EdgeGap=18 与注释「代码为准」：通过——原型 QUICK_X=82 反算吻合",
+      "行心 mo[1]..mo[2] 插值 vs 原型 from0：通过——定量差 ≤0.027px（i=1 实测 0.013px），<1px 成立",
+      "头注数值同步（缘距 18/QUICK_X=82）与 Builder doc 根因留档：通过（伴生空行/顶格 P2）",
+      "测试 7 案与任务书承诺一致：通过（案名逐条对应，钉值倾斜感知）",
+      "可失败性五问：EdgeGap✓/朴素式✓/列序互换✓/层序✓/x0x1 漂移✗(P2)/反号必红声明实证✗(P1)",
+      "ChildToolPanel CenterY 交叉验证：非纯循环但同式，独立锚 226.16±0.02 建议已给（P2）",
+      "已定责项残留核验：三根因均修好无残留；expect_after 归属错与 AC0 双口径为文档级残留（各 P2）",
+      "分级合规（tier M）：通过",
+      "执行书符合度：通过——5 条外零改动"
+    ]
+  }
+}

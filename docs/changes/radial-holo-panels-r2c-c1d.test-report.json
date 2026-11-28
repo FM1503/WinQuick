@@ -1,0 +1,9 @@
+{
+  "records": [
+    { "item": "AC1 落位（追加修订后判据）：editMode 消费核对 is{}式=1（仅方法尾部原位、轮盘主路径逐字未动）+ HasValue 式=1（holo 分支）；ApplyHoloCore 段 ResetInteraction|swapped 命中 3、reuse: 命中 0——画布所有权、回调摘除、实算 swapped 全部在位。过程事实：首轮序号 1 写法触发 CS0136（同方法作用域模式变量重名，早退 return 不豁免）——执行书语法盲区，worker 停报未自救，决策层裁定 HasValue 等价式+文档四处同步后复验通过", "command": "grep -c（c1d 任务书 AC1 两条 + 验证节第 6 段 sed/grep）", "durationMs": 5000, "result": "pass" },
+    { "item": "AC2 App 编译 0 警告 0 错误（追加修订后 Release 构建 4.96s；首轮 CS0136 记录在案）", "command": "dotnet build src/WinQuick.App/WinQuick.App.csproj -c Release --nologo", "durationMs": 60000, "result": "pass" },
+    { "item": "AC3 公式层回归锁：失败 0 通过 13", "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelLayout3DTests --nologo", "durationMs": 30000, "result": "pass" },
+    { "item": "AC4 计划层回归锁：失败 0 通过 7", "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelStackLayoutTests --nologo", "durationMs": 30000, "result": "pass" }
+  ],
+  "summary": { "passed": 4, "failed": 0, "note": "c1d 处置 c1a2 快审 P1（编辑态卡死链——_editMode 状态机真源在 holo 分支被吞）+P2 四项（共享画布 entrance 泄漏、孤儿轮盘 25ms 空转回调、swapped 硬编码、出栈缺 EnsureToolWindowStyle）+_lastPointer 跨形态残留；OpenChild/ResetInteraction 零调用曾登记 c1b 待办但 c1b 未接线（c1b 审查 P1 坐实，本条 note 原述不实已于 c1e 收回），复位与 dismiss 修复见 docs/changes/radial-holo-panels-r2c-c1e.test-report.json", "deferred": "编辑态切换链端到端（进编辑→切形态→关→切回）与点击手感=用户实测（R3 publish 后）" }
+}

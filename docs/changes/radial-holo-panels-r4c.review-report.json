@@ -1,0 +1,43 @@
+{
+  "verdict": "pass-with-issues",
+  "meta": {
+    "slug": "radial-holo-panels-r4c",
+    "tier": "L",
+    "review": "required",
+    "round": "re-review after r4d",
+    "date": "2026-11-25",
+    "method": "当前代码实况复审（旧报告已备份为 radial-holo-panels-r4c.review-report.json.bak）。逐条核对旧 3×P1 的消除情况与 r4d 修法引入的新问题；HoloPanelView.cs 全文读（732 行），RadialWindow.cs 读 449-563/890-1129，OverlayController/DesignTokens/tokens.json/HoloMotion 按接缝 grep+定点读，测试文件按断言面 grep。工作区叠加的 fit-fix band（FitChild/FitLeft、任务 #21/#23）与任务 #24（删 flicker 表）按委派不计/按其用户裁决口径处理；未跑构建与测试，绿态以 r4d test-report（43 绿）为基线。",
+    "previous_p1_disposition": [
+      "旧P1#1（停放休眠透明）：主链已修——RadialWindow.ResetForDormancy 按形态分流（917-926），holo 走 HoloPanelView.ResetForDormancy→Root.Opacity=0（HoloPanelView.cs:361）；FinishHide(OverlayController:1361)、Prewarm(721)、RebuildForMenu(239) 三处调用全部落位，且都在 ResetAnimationState 清动画之后写局值，顺序正确；测试「动画通道_预备帧写起始值_复位回静止_休眠置透明」(HoloPanelViewTests:357-375) 为真实判别位。残留一条未覆盖路径见本轮 P1#1。",
+      "旧P1#2（收散 opacity 曲线）：已修——新令牌 holoExitOpacityEasing=cubic-bezier(0.25,0.1,0.25,1)（DesignTokens.cs:516 / tokens.json:137），PlayExit 缩放通道用 HoloExitEasing、透明度通道单用 HoloExitOpacityEasing 且从当前值起步（HoloPanelView.cs:340-342），与原型 vanishReplay 一致。",
+      "旧P1#3（flicker panel 线性淡入）：已处理且被用户裁决取代——r4d 先把 EntranceOpacityFrames 接入场曲线，任务 #24（2026-11-25，用户判闪烁观感不好）整体删除六帧表：HoloMotion.cs 现存 35 行、无透明度计划函数（10-13 行注释记录），入场透明度改为 PlayEntrance 从当前值沿 HoloEnterEasing 连续淡入（HoloPanelView.cs:324-325）。现行实现不再存在『线性 vs 原型缓动』的参数偏差；r4c 变更单文中『六帧表/flicker』措辞已滞后于代码（文档陈旧，非代码缺陷）。"
+    ]
+  },
+  "issues": [
+    {
+      "severity": "P1",
+      "file": "src/WinQuick.App/Radial/RadialWindow.cs",
+      "line": 462,
+      "dim": "缺陷",
+      "desc": "旧P1#1 的休眠不变量在『停放态换肤/换形态』路径上仍然被打破：RebuildForAppearance（OverlayController.cs:1293 直通 _radial.RebuildForSkin）没有 RebuildForMenu(239) 那样的 `if (!IsVisible) _radial.ResetForDormancy();` 守卫，而面板堆重建是整树换新——ApplyHoloCore→HoloPanelView.Build 的 reuse 参数缺省新建 Canvas（HoloPanelView.cs:173-182），新 Root.Opacity=1.0 且 Content 被换（RadialWindow.cs:514）；轮盘形态靠『复用画布保 Opacity』成立的不休眠不闪前提（1291 行注释自证）在 holo 分支不存在。触发：覆盖层已收起（窗口停放于 -32000、分层窗口仍在持续提交位图）时经皮肤面板换肤、或切形态进/出面板堆（RadialWindow.cs:459-476），停放窗口即被提交为整堆终态；下次唤出 Show 链里 PrepareEntrance 写的 0.02/0.4 要到下一次渲染提交才生效，而 PlaceAtCursor 的 SetWindowPos 同步把窗口挪回屏——第一帧露出的正是上一轮终态，即 r1 教训、旧P1#1 的原症状复现（r4d#1 只堵了 FinishHide/Prewarm/RebuildForMenu 三处）。",
+      "suggestion": "二选一（推荐前者，与 RebuildForMenu 同构）：OverlayController.RebuildForAppearance 尾部补 `if (!IsVisible) _radial.ResetForDormancy();`；或在 RadialWindow.RebuildForSkin 各早退分支后按 !IsVisible 自置休眠。补一条回归锁：holo 态下 ResetForDormancy→RebuildForSkin 后 Root.Opacity==0（可经测试缝或文本守卫），并把『停放中的窗口必须是透明的』写进 ApplyHoloCore 的契约注释。"
+    }
+  ],
+  "summary": {
+    "p0": 0,
+    "p1": 1,
+    "p2": 0,
+    "toolCalls": 13,
+    "coverage": "已审：HoloPanelView.cs 全文（入场/收散/生长/休眠四通道、Func<bool> 实时开关、到位→静置→FinishMorph 摘钩链、缩放轴心）；RadialWindow.cs 449-563（RebuildForSkin/ApplyHoloCore/HandleHoloClick）与 890-1129（ResetForDormancy/ResetInteraction/四动画分流/CurrentExitMs）；OverlayController 接缝面（224-239、760-768、910-919、1287-1293、1351-1361）；HoloMotion.cs 全文；DesignTokens.cs 504-522 与 tokens.json 132-139；HoloPanelViewTests 断言面 grep。旧 3×P1 中 #2/#3 确认消除，#1 主链消除、残留即本轮 P1#1。r4d 其余修法核实无新 P0/P1：#9 生长钩子即时摘只在 ApplyHoloCore(505) 接了，切回轮盘分支(469-471)仍靠孤儿生长自摘（≤morphMs+hold≈360ms，可自愈，旧报告同款已定级 P2，按本轮『只报 P0/P1』口径不记）；#10 IsHitTestVisible=true 落 Show 头部(768)，正确；#7 从当前值起步读的是 WPF 动画值，成立。未细看：RadialWindow/OverlayController 与动效接缝无关的区域、PanelStackLayout.cs 的 FitChild/FitLeft（fit-fix band，不计本单）、HoloMotionTests、复跑构建/测试。toolCalls=13：12 次预算内审查 + 1 次 Write 前置的强制 Read。",
+    "unverified": [
+      "换肤/换形态是否可在覆盖层停放态被触发未逐入口核实（皮肤面板各入口打开时轮盘的可见状态未穷尽）；但 RebuildForMenu 234-238 注释证明『休眠中触发重建』是本仓认定的真实场景，守卫缺口机制本身已从代码读实。",
+      "43 绿（含 HoloPanelViewTests 11）未复跑，以 r4d test-report 为基线。",
+      "P1#1 复现的最终肉眼表现（停放换肤→唤出首帧闪终态）无 GUI 验证，机制依据为仓内同根因实测注释（OverlayController 716-721、RadialWindow 908-915）。"
+    ],
+    "outOfScope": [
+      "fit-fix band 叠加改动（BuildPlan 接 FitChild/FitLeft、任务 #21 倒角、#23 标签宽）与任务 #24（删 flicker 表）按委派不计入本单；#24 使 r4c 变更单『六帧表』描述滞后（单据文本陈旧，非代码问题）。",
+      "Holo 系令牌在 DesignTokens.Validate 无校验规则（r4a 起如此）。",
+      "EntranceStateForProbe（RadialWindow.cs:1006）面板堆态仍读孤儿轮盘通道——纯诊断，r4c 起如此。"
+    ]
+  }
+}

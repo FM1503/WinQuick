@@ -1,0 +1,7 @@
+{
+  "records": [
+    { "item": "AC1 变更表编译+应用：7 patches applied，锚点全命中，自动快照 docs/changes/radial-holo-panels-band6.rollback.json", "command": "node \"C:/Users/22572/.zcode/cli/plugins/cache/dev-sop/dev-sop/1.9.0/scripts/compile-change.mjs\" docs/changes/radial-holo-panels-band6.md | python -", "durationMs": 10000, "result": "pass" },
+    { "item": "AC2 原型页逻辑自检 14 行全绿（含新增「六档连接线逐档出字」节点数 6/3/1/2/2/7 与「六档渲染无脚本错误」）", "command": "node preview/_verify.mjs file:///D:/Work/WinQuick/preview/holo-panels-preview.html", "durationMs": 25000, "result": "pass" }
+  ],
+  "summary": { "passed": 2, "failed": 0, "deferred": "AC3 观感挑选——六档（c0..c5）由用户在浏览器打开 preview/holo-panels-preview.html，☰「连接样式」逐档对比后定档（AGENTS.md §1 视觉归用户）" }
+}

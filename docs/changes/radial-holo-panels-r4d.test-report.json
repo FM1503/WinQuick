@@ -1,0 +1,40 @@
+{
+  "slug": "radial-holo-panels-r4d",
+  "verdict": "pass",
+  "records": [
+    {
+      "item": "AC1 App 编译 0 警告 0 错误（r4d 修复轮：HoloPanelView 生长静置/起点补偿/ChildReserve、RadialWindow 三处、OverlayController 命中恢复落盘后；Release）",
+      "command": "dotnet build src/WinQuick.App/WinQuick.App.csproj -c Release --nologo",
+      "durationMs": 1500,
+      "result": "pass",
+      "output": "已成功生成。 0 个警告 0 个错误"
+    },
+    {
+      "item": "AC2 四组回归锁全绿（HoloPanelViewTests 11 / HoloMotionTests 9 / PanelStackLayoutTests 10 / PanelLayout3DTests 13，合计 43）",
+      "command": "dotnet test tests/WinQuick.Core.Tests --filter \"FullyQualifiedName~HoloPanelViewTests|FullyQualifiedName~HoloMotionTests|FullyQualifiedName~PanelStackLayoutTests|FullyQualifiedName~PanelLayout3DTests\" --nologo",
+      "durationMs": 30000,
+      "result": "pass",
+      "output": "已通过! - 失败: 0，通过: 43，已跳过: 0，总计: 43"
+    },
+    {
+      "item": "AC3 修复落位的文本守卫：ResetForDormancy 表达式体=1、收散不透明度曲线=1、ParallaxShift 返回 (-dx*k, dy)=1、FitChild 定义=1、hd.ResetForDormancy()=1、IsHitTestVisible=true 共 2（休眠处原有 1 + Show 处新增 1）",
+      "command": "grep -cF ×6（HoloPanelView.cs ×2 / HoloMotion.cs / PanelStackLayout.cs / RadialWindow.cs / OverlayController.cs）",
+      "durationMs": 3000,
+      "result": "pass",
+      "output": "1\\n1\\n1\\n1\\n1\\n2"
+    },
+    {
+      "item": "AC4 tokens.json 可解析且含两个新令牌：holoExitOpacityEasing=1、holoChildHoldMs=1、tokens-json-ok",
+      "command": "grep -cF \"holoExitOpacityEasing\" design/tokens.json; grep -cF \"holoChildHoldMs\" design/tokens.json; python -I -c \"import json;json.load(open(r'design/tokens.json',encoding='utf-8'));print('tokens-json-ok')\"",
+      "durationMs": 3000,
+      "result": "pass",
+      "output": "1\\n1\\ntokens-json-ok"
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 0,
+    "note": "修复轮首轮验证；观感归用户",
+    "deferred": "AC5 观感（浮现节奏、收散、生长静置、落影、视差）=用户实测；r4d 修复清单 #7（PlayExit 从当前值起步）无渲染时钟可锁，如实登记由代码推理确认"
+  }
+}

@@ -436,6 +436,10 @@ public sealed class OverlayController : IDisposable
     /// <summary>诊断用：轮盘窗口句柄。</summary>
     internal nint RadialHandle => _radial.HandleValue;
 
+    /// <summary>诊断用：当前显示的那棵树的不透明度。句柄只能证明窗口在不在，
+    /// 这个才能证明窗口里装的是空的还是上一轮的终态（休眠不变量）。</summary>
+    internal double RadialContentOpacity => _radial.ContentOpacity;
+
     /// <summary>诊断用：子弧是否展开。</summary>
     internal bool IsChildArcExpanded => _radial.IsChildArcVisible;
 
@@ -760,9 +764,12 @@ public sealed class OverlayController : IDisposable
 
         _preserveRadialPosition = preserveRadialPosition;
 
-        // 停掉可能还在跑的退场计时器 —— 否则它会在 167ms 后把刚显示出来的轮盘又藏回去。
-        // （ApplyDimOpacity 与菜单重建都会在 Hide 之后紧接着 Show，这条路径很常见。）
+        // 停掉可能还在跑的退场计时器 —— 否则它会在一个退场时长后把刚显示出来的轮盘又藏回去
+        // （轮盘 167ms / 面板堆 280ms）。（ApplyDimOpacity 与菜单重建都会在 Hide 之后紧接着 Show，这条路径很常见。）
         _exitTimer.Stop();
+        // 退场入口把命中关了、要到真正休眠那一步才恢复；计时器一停休眠就不会发生——
+        // 这里不补一刀，新一轮的盘面对鼠标就没有反应（既有缺口，面板堆退场窗更长更容易撞上；r4d 审查 P2）。
+        _radial.IsHitTestVisible = true;
 
         // 显示器数量变了就重建遮罩窗口池，否则会有屏没被遮住。
         if (_dims.Count != MonitorLayout.All().Count)
@@ -908,7 +915,7 @@ public sealed class OverlayController : IDisposable
         // 退场期间不再接受输入，否则用户在收缩过程中还能点到扇区。
         _radial.IsHitTestVisible = false;
 
-        var exitMs = TokenStore.Current.Motion.ExitDurationMs;
+        var exitMs = _radial.CurrentExitMs; // r4c：退场计时随形态（面板堆收散 280 / 轮盘 167），写死轮盘值会截断收散
         if (AnimationsEnabled() && exitMs > 0)
         {
             _radial.PlayExit();
@@ -1285,9 +1292,27 @@ public sealed class OverlayController : IDisposable
 
     /// <summary>
     /// 换皮肤/换形态之后让轮盘重建（令牌与形态都是轮盘在构造时抓的）。
-    /// 皮肤面板每点一次都会调到这里，所以它必须走"复用画布"那条不闪的路径。
+    /// 皮肤面板每点一次都会调到这里，所以它必须走「复用画布」（轮盘）/「换整树」这两条不闪的路径。
     /// </summary>
-    public void RebuildForAppearance(RingForm form) => _radial.RebuildForSkin(form);
+    public void RebuildForAppearance(RingForm form)
+    {
+        _radial.RebuildForSkin(form);
+
+        // 与 RebuildForMenu（上面那条）同构，顺序也照抄：**重建之后、且仅当覆盖层不可见时**压回休眠。
+        //
+        // 这是「停放态留终态 → 下次唤出首帧闪一下」的**第三条路径**，与 r4d 修的两条并列：
+        // ① FinishHide 的 ResetForDormancy、② RebuildForMenu 的这条守卫，③ 就是这里（r4c 复审 P1）。
+        //
+        // 为什么要在这里补，而轮盘那边不需要：轮盘靠「复用画布」天然保住 0；面板堆分支走
+        // ApplyHoloCore → HoloPanelView.Build，**刻意不复用**画布（entrance 的缩放/透明度动画挂在
+        // 共享 Canvas 上，复用会让面板堆被顺带淡入），新画布出厂 Root.Opacity=1 ——
+        // 休眠不变量在这里被「整树换新」打回 1，与轮盘是两条不同的前提。
+        //
+        // 皮肤面板只在本覆盖层可见时才开（OpenSkinPanel 的 IsVisible 前置），但这条不能只靠那条前置：
+        // 启动装配（ApplyConfiguredAppearance）在建完窗口、尚未 Show 时就会调到这里 ——
+        // 它恰好就是不可见的那一支，少了这一步启动后的第一帧也会先露一次终态。
+        if (!IsVisible) _radial.ResetForDormancy();
+    }
 
     /// <summary>诊断用：操作条句柄。</summary>
 

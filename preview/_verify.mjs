@@ -74,7 +74,14 @@ console.log(`选项卡片：${r.cards} 张，当前选中：${r.wired}`);
 if (r.status) console.log(`状态行：${r.status}`);
 console.log("—— 页内自检 ——");
 console.log(r.check);
-const failed = /✗/.test(r.check) || /出错|失败/.test(r.check);
+// 第二次修 P1②：原先补的是 /降级/，而页面文案是「降 级」（降与级之间带 ASCII 空格——历史坑），
+// 两边永不相交，哨兵实际失联。现在两侧同时收口：正则放宽成 /降\s*级/（页面若再写成带空格也照样命中），
+// 页面文案也统一成无空格「降级」。下面顺手自测这条正则：候选串（含带空格的历史写法）必须命中、
+// 反例不得命中——任一条不符即判红，免得「正则写错、永远测不到」再发生一次。
+const DEGRADE_RE = /降\s*级/;
+const degradeSelfTest = [["测量路径=降级（ratio 近似）", true], ["降 级（ratio 近似）", true], ["升 级差", false]]
+  .every(([s, want]) => DEGRADE_RE.test(s) === want);
+const failed = /✗|❌/.test(r.check) || /出错|失败|不达标/.test(r.check) || DEGRADE_RE.test(r.check) || !degradeSelfTest || /没有 selfcheck 元素/.test(r.check) || !(r.check||"").trim(); // 修 P1-2+链审 P2：判红词表补 ❌/不达标/缺 selfcheck 哨兵——页死与页缺自检容器都不得判绿；R1 P2：补「降级」（测量降级不得静默判绿）
 console.log(failed ? "\n结论：**有自检项未通过**" : "\n结论：全部通过，且没有脚本错误");
 
 ws.close();

@@ -13,6 +13,7 @@ using WinQuick.Core.Design;
 using WinQuick.Core.Geometry;
 using WinQuick.Core.Interaction;
 using WinQuick.Core.Motion;
+using WinQuick.Core.Radial;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
@@ -56,6 +57,62 @@ public sealed class RadialWindow : Window
     /// </summary>
     private RingForm _form = RingForm.Pie;
 
+    /// <summary>面板堆形态的独立呈现路径（r2c-c1a2，spec §2-2 偏差登记的落地）：
+    /// 非空=Content 是 holo 画布，所有轮盘侧处理器必须短路——
+    /// GetPosition(_view.Root) 对已分离视觉树会抛，这个字段就是防崩开关的单一真源。</summary>
+    private HoloPanelView? _holo;
+
+    /// <summary>面板堆按下落点（r2c-c1b）：与抬起一致才派发——轮盘同款「按住可反悔」；
+    /// 编辑/拖拽计时对面板堆不适用（spec §2-5），故不启动任何长按计时器。
+    /// null=盘外落点而非「未按」——后者由 _holoDown 单独表达（r2c-c1e/reviewer P1：
+    /// 两语义挤一个 null 会把「盘外按下+抬起=关闭」拦成死代码）。</summary>
+    private (PanelFace Face, int Index)? _holoPressed;
+
+    /// <summary>本轮按下是否发生过（r2c-c1e）：与落点等值判断分离，null==null 天然放行盘外对。</summary>
+    private bool _holoDown;
+
+    /// <summary>面板堆拖拽（用户 2026-11-28：SAO 形态也能像轮盘一样拖动调整顺序）：
+    /// 按下那一刻的行与窗口内落点。只在编辑态且有可拖的源行时非空 —— 非编辑态这里永远 null，
+    /// 按下/抬起的派发与这一刀之前逐字相同。</summary>
+    private HoloDragOrigin? _holoDrag;
+
+    /// <summary>位移是否已过阈值（<see cref="LongPressMoveSlopDips"/>）。过阈值之前它仍可能是一次点击，
+    /// 所以两态必须分开：只有「过阈值的松手」才走重排，没过的一律回到点击通路（含反悔等值检查）。</summary>
+    private bool _holoDragging;
+
+    /// <summary>松手动过阈值的那个点（窗口内坐标）。松手分派时用它而非 MouseMove 的缓存：
+    /// 按钮抬起时 WPF 不一定先派发一次 MouseMove，缓存值可能还停在阈值之前。</summary>
+    private Point? _holoDragUp;
+
+    /// <summary>本轮拖拽的源行下标（只在 <see cref="_holoDrag"/> 非空时有意义）。</summary>
+    private int? _holoDragIndex;
+
+    private readonly record struct HoloDragOrigin(
+        PanelFace Face, int Index, Point Point, int MenuIndex, MenuItemSpec Item, int ParentMenuIndex,
+        Point RowCenter, MenuItemSpec? Child, (int ParentRow, MenuItemSpec Parent) ChildParent);
+
+    /// <summary>
+    /// 重建前记下的「开着的子盘」：父项原菜单下标 + 两级记录值（见 <see cref="ReopenHoloChild"/>）。
+    ///
+    /// **记录值只保证在同一份菜单实例里成立**。重排落盘之后重建的菜单是全新实例，
+    /// 而 record 的等值比较会逐项走进 Children 列表做引用比较——「同一个分组的新实例」与旧实例**不等**。
+    /// 这一点在本轮用一份两个分组的最小菜单实测过（旧视图的行 0 与新菜单的行 1 标签相同、Equals 为 false），
+    /// 于是只按记录值找会**静默找不到**，子盘被收起。标签是跨实例唯一稳定的东西：
+    /// 先按记录值找准，找不到再按标签找（同标签不同组只可能是用户故意重名，那时错开一个分组也好过收起）。
+    /// </summary>
+    private readonly record struct HoloReopen(int ParentMenuIndex, MenuItemSpec Parent, MenuItemSpec? ChildItem);
+
+    /// <summary>
+    /// 已捕获、还没落到新视图上的子盘凭据（一次重排会连着重建两次：窗口自己的 ApplyHoloCore，
+    /// 以及随后菜单热重载打断它的 RebuildForMenu）。
+    ///
+    /// 为什么需要它：第二个新视图里只有第一个已经开好的子盘，旧视图早就不是「用户此刻在看的那份」——
+    /// 这时 CaptureHoloChildSpec 拿不到父项记录值，只剩 ReopenChildArc 那条「按原菜单下标猜」的路，
+    /// 而那次猜测还会**再长一次**（面板堆）或**改掉轮盘路径**（ReopenChildArc 的轮盘分支）。
+    /// 交接棒在落实那一刻清空，绝不留到下一次无关的重建里去重开子盘。
+    /// </summary>
+    private HoloReopen? _holoPendingReopen;
+
     /// <summary>当前这份菜单。就地换树时要用它作为"菜单没变、只切编辑态"的那一份。</summary>
     private MenuSpec _menu;
 
@@ -68,8 +125,21 @@ public sealed class RadialWindow : Window
     private readonly DispatcherTimer _pointerPoll;
     private Point? _lastPointer;
 
-    public RadialWindow(MenuSpec menu)
+    /// <summary>面板堆的最后指针位（窗口内坐标）。与 <see cref="_lastPointer"/> 分开存：
+    /// 那是轮盘侧处理器专用字段（切回轮盘首帧要读到 null 才不误高亮，r2c-c1d），
+    /// 而面板堆在**丢弃视图、重建新视图**时要靠它把悬停补回去——新视图上没任何人按下过、
+    /// 也没有任何 MouseMove 会替它补（指针可能停在原处不动）。</summary>
+    private Point? _holoLastPointer;
+
+    public RadialWindow(MenuSpec menu) : this(menu, RingForm.Pie)
     {
+    }
+
+    /// <param name="form">初始形态。单测要直接进面板堆态（否则第一次菜单重建只会建轮盘树、面板堆分支根本走不到）；
+    /// 产品路径一律走上面的单参构造——形态由配置在 <see cref="RebuildForSkin"/> 里落定。</param>
+    internal RadialWindow(MenuSpec menu, RingForm form)
+    {
+        _form = form;
         _tokens = TokenStore.Current;
 
         // 窗口级操作计数（--flicker-probe）：必须在这里挂上，晚一步就漏掉前面几次。
@@ -91,6 +161,12 @@ public sealed class RadialWindow : Window
         _path = LevelPath.AtRoot;
         _view = RadialRingView.Build(menu, editMode: _editMode);
         Content = _view.Root;
+
+        // 面板堆态：构造时就把面板堆树建好（产品里形态由配置在 RebuildForSkin 里落定，构造时恒为轮盘）。
+        // 为什么不能等到第一次 ApplyMenu：面板堆分支只在「菜单引用变了」时建树，而构造后的第一次
+        // ApplyMenu 传的往往就是同一份菜单——那样 _holo 会一直是 null，面板堆分支等于没接线。
+        // 放在根元素与 _view 都就位之后：ApplyHoloCore 会碰 _view / _tokens，还要换 Content。
+        if (_form == RingForm.HoloPanels) ApplyHoloCore(menu);
 
         // 入场缩放挂在以圆心为原点的 ScaleTransform 上。
         // RenderTransformOrigin 必须是 0.5,0.5，否则圆盘会从左上角放大。
@@ -328,6 +404,27 @@ public sealed class RadialWindow : Window
         MenuSpec menu, bool? editMode, bool animateChildArc, IReadOnlyList<SectorSpan>? levelShiftFrom,
         bool reopenChildArc)
     {
+        // 面板堆形态走独立路径直接返回（r2c-c1a2）：上面的动画/子弧参数对它不适用——
+        // 入场/层级动效 R3 才接 holo 自己的通道，本刀刻意留白（不做半套动画）。
+        if (_form == RingForm.HoloPanels)
+        {
+            // editMode 先消费再走独立路径（r2c-c1d/reviewer P1）：面板堆不渲染编辑 UI，但 _editMode
+            // 是控制器↔窗口状态机的单一真源——吞掉它会让「轮盘进编辑→切面板堆→关闭→切回轮盘」
+            // 凭空带着编辑态回来（「＋」扇区与拖拽语义都在）。
+            // HasValue 式而非 `is { } mode`（r2c-c1d 追加/CS0136）：同方法作用域里方法尾部已有
+            // 同名模式变量 mode，早退 return 不豁免重名限制；语义与 `is { } mode` 逐字等价。
+            if (editMode.HasValue) _editMode = editMode.Value;
+            // 菜单没变就不重建（任务 #40/#41）：面板堆不渲染编辑 UI，仅切编辑态时重建
+            // 拿不到任何可见增益，却把 HoloPanelView 的子盘开态（_childParent）清零 ——
+            // 表现为「SAO 形态一开设置，展开着的子盘就关掉」。轮盘形态的同一次切换走
+            // reopenChildArc 保住了子弧，只有面板堆掉状态。菜单真变了（热重载/换树）
+            // 仍照常重建；_editMode 照常更新（状态机单一真源，见上一条注释）。
+            var menuChanged = !ReferenceEquals(_menu, menu);
+            _menu = menu;
+            if (menuChanged) ApplyHoloCore(menu);
+            return;
+        }
+
         var previousItemCount = _view.MenuItemCount;
         var previousOpenParent = _view.ChildArcParent;
 
@@ -402,8 +499,29 @@ public sealed class RadialWindow : Window
     /// </summary>
     public void SetEditMode(bool editMode)
     {
+        // 退出编辑态 = 面板堆不再提供拖拽：在途的拖拽必须当场放下，否则松手还会去发一次重排
+        // （用户关掉设置面板之后并不想改排列）。放在早退之前：_editMode 已经是 false 时
+        // 也可能残留着一次没走完的拖拽（见 ResetHoloDrag 的调用面）。
+        if (!editMode) ResetHoloDrag();
+
         if (_editMode == editMode) return;
         ApplyMenu(_menu, editMode);
+    }
+
+    /// <summary>
+    /// 放下面板堆的拖拽态：窗口侧的按下/拖拽记录 + 视图上的源行强调。
+    ///
+    /// 调用面刻意铺得宽（松手、菜单重建、切编辑态、指针离窗、停放复位），因为这里的失败
+    /// 不是"少了一次重排"而是"下一次按下被当成一次拖拽的续集"：那会让用户随手一点就换掉顺序。
+    /// 幂等：重复调用只是把已经是 null 的字段再置 null。
+    /// </summary>
+    private void ResetHoloDrag()
+    {
+        _holoDrag = null;
+        _holoDragIndex = null;
+        _holoDragging = false;
+        _holoDragUp = null;
+        _holo?.SetDragSource(null);
     }
 
     /// <summary>
@@ -425,6 +543,31 @@ public sealed class RadialWindow : Window
         // 免得"窗口尺寸"与"画布尺寸"哪天各自读了一份而悄悄不一致。
         Width = Height = _tokens.Radius.WindowSize;
 
+        // 面板堆⇄轮盘是呈现路径级的互斥（r2c-c1a2）。进面板堆：不碰轮盘视图树。
+        if (form == RingForm.HoloPanels)
+        {
+            // SurfaceOps 计数已收进 ApplyHoloCore（r2c-c1d：单路径单记录点，swapped 不再硬编码）
+            ApplyHoloCore(_menu);
+            EnsureToolWindowStyle();
+            return;
+        }
+
+        // 出面板堆：必须强制走重建——下面 TryApplySkinInPlace 的就地快路会保留旧轮盘树、
+        // 而 Content 还挂着 holo 画布，混出「画面上是面板堆、事件打在扇区上」的脏状态。
+        if (_holo is not null)
+        {
+            // 与 ApplyHoloCore 同构（r4d 审查 P2 的第三条路径）：在途生长的 CompositionTarget.Rendering
+            // 是静态事件，丢弃视图引用并不会让它自摘 —— 它会继续对已脱离视觉树的旧画布跑到生长到位
+            // （morph + hold ≈360ms）。M6 的底线是「不留常驻每帧钩子」，所以凡是丢树的地方都得先走这条。
+            _holo.ResetInteraction();
+            _holo = null;
+            ApplyMenu(_menu);
+            // 切回后补窗口样式（r2c-c1d/reviewer P2）：正常路径的 EnsureToolWindowStyle 挂在就地换材质分支尾部，
+            // 本强制重建早退若不带它，靠的是上一次调用的残留——语义上应显式走全。
+            EnsureToolWindowStyle();
+            return;
+        }
+
         // **优先就地换材质，不重建视觉树。**
         // 实测：重建一次约净留 0.65MB（重建后的内容要重新渲染进分层窗口，
         // 那部分内存强制回收也只回来一半），而用户点几下皮肤就能累积几十 MB。
@@ -439,6 +582,213 @@ public sealed class RadialWindow : Window
 
         ApplyMenu(_menu);
         EnsureToolWindowStyle();
+    }
+
+    /// <summary>面板堆渲染分流（r2c-c1a2）：复用当前 Canvas 防窗口级布局闪一下（与轮盘同契约）；
+    /// 传 windowHeight=WindowSize×600/860 使 scale=WindowSize/860——内容横恰满、纵向居中留白，
+    /// 方形窗口/遮罩/物理尺寸基建零改动（M0 结论沿用）。</summary>
+    private void ApplyHoloCore(MenuSpec menu)
+    {
+        // 拖拽/按下状态属于**旧树**：新树上的同一下标是别人，残留下来会让下一次松手去重排
+        // 一个用户根本没碰过的位置。
+        // **必须在捕获凭据之前放下**：CaptureHoloChildSpec 要从 `_holoDragIndex` 取「子盘里拖的那一行」，
+        // 而松手通路（EndHoloDrag）在此之前已经放过一次——顺序反过来也不影响；真正要保证的是
+        // 复位发生在**换树之前**，否则新树上会留着旧下标。
+        ResetHoloDrag();
+
+        // 视差偏移与最后指针取自**用户此刻看到的那份视图**（必须在丢树前取，见 CaptureHoloViewState）。
+        var restore = CaptureHoloViewState();
+
+        // **重建不丢上下文**（用户 2026-11-28 拖拽重排）：主盘行重排之后菜单重解析，开着的子盘
+        // 该重新开在**同一分组**上，而不是收起来——收起会让人以为「拖了一下，子菜单没了」。
+        // 记的是父项与（子盘里拖的那一行）的**记录值**而不是下标：重排后下标全移位，
+        // 且 PersistMenu 之后是新实例，只有按记录值相等（record 的相等）才找得回来。
+        //
+        // 旧视图没开子盘时**沿用上一轮留下的凭据**：一次重排会连着重建两次（先窗口自己重建一次，
+        // 再被菜单热重载的重建打断），第二次重建时新视图里只有第一次已经开好的子盘、而它由下面
+        // 落实过一次。不沿用的话第二次要么找不到「这次拖动拖的是谁」，要么按原下标去猜——
+        // 用户看不到差别，但少一份猜错的机会；凭据在落实之后即清空（见 ReopenHoloChild）。
+        var reopen = CaptureHoloChildSpec() ?? _holoPendingReopen;
+        if (reopen is not null) _holoPendingReopen = reopen;
+
+        // 丢树之前先摘轮盘的逐帧回调（同 ApplyMenuCore 契约，r2c-c1d/reviewer P2）：
+        // 面板堆态 _view 成孤儿，_pointerPoll 仍每 25ms 对它跑 CheckLongPress，
+        // render 动画不摘就持续把整棵旧树引用在内存里。
+        _view.ResetInteraction();
+        // 旧面板堆同理：换视图前先作废它在途的生长（摘 CompositionTarget.Rendering 钩子），不等它自摘（r4d 审查 P2）。
+        _holo?.ResetInteraction();
+        // 不复用轮盘画布（r2c-c1d/reviewer P2）：entrance 的 _transform 与 Opacity 动画挂在那块共享 Canvas 上，
+        // 复用即让面板堆被顺带缩放/旋转/淡入；画布所有权归单一形态。
+        // 代价=形态切换时一次窗口级布局——比换皮肤低频得多，M0 闪屏结论针对高频路径，可接受。
+
+        var holo = HoloPanelView.Build(menu,
+            _tokens.Radius.WindowSize * HoloPanelView.StackHeightUnits / HoloPanelView.StackWidthUnits,
+            _tokens.Motion, AnimationsEnabled); // 传方法组而非快照：运行期切动画开关立即生效（r4d 审查 P2）
+
+        // 子盘**在挂树之前**就位（用户 2026-11-28：「松开后子盘会重新打开一次，体验不好」）。
+        // 放到 Content 交换之后做，等于让新树先以「没有子盘」的形态进一次布局、下一帧才补上——
+        // 那一帧就是用户看到的「消失一下又出现」；而且 OpenChildImmediate 会再走一次 Rebuild，
+        // 整堆的行/文字/图标全部推倒重画两次。视图此刻还没挂树，静态展开与 Build 的初始 Rebuild
+        // 是同一时刻的同一件事，首帧即终态。
+        // 顺序上还有一条约束：ReopenHoloChild 要求 hv.OpenChildSpec 为空才动手——它看的是**新视图**，
+        // 旧视图没有被换掉之前新视图天然是空子盘，所以这里只可能落实一次。
+        ReopenHoloChild(holo, reopen);
+
+        var swapped = !ReferenceEquals(Content, holo.Root);
+        Content = holo.Root;
+        _holo = holo;
+        SurfaceOps.MenuRebuild(swapped: swapped);
+
+        RestoreHoloViewState(restore);
+    }
+
+    /// <summary>重建前的视图状态：那份用户此刻看到的视差偏移 + 指针位置。</summary>
+    private readonly record struct HoloViewState(
+        bool HasParallax, double NormX, double NormY, Point? Pointer);
+
+    /// <summary>
+    /// 记下重建前视图的视差与指针。丢树之后新视图的偏移是 0、悬停是空——
+    /// 若此刻指针正压着某一行，那一行会先失去高亮、整堆先跳回“居中”再在下一页的
+    /// MouseMove 里跳回去：松手瞬间一次可见的抖。指针没在视口里（或视差本就被关掉）时不留东西，
+    /// 免得凭空把一张“居中”的盘按旧偏移摆歪。
+    /// </summary>
+    private HoloViewState CaptureHoloViewState() =>
+        _holo is { } hv && hv.TryGetParallax(out var normX, out var normY)
+            ? new HoloViewState(true, normX, normY, _holoLastPointer)
+            : new HoloViewState(false, 0, 0, _holoLastPointer);
+
+    /// <summary>
+    /// 新视图挂树之后把视差与悬停补回去（见 <see cref="CaptureHoloViewState"/>）。
+    ///
+    /// 为什么补在交换之后、而不是继续等 MouseMove：拖拽期间指针一直在动，但**松手之后**它可能
+    /// 停住不动——那时不会再有 MouseMove 来把偏移补上，盘就停在“居中”状态下，直到用户下一次晃动鼠标。
+    /// 判据用行带几何（RowBand 已含视差与逐角投影，与渲染同源），不用屏幕点：指针可能已经落在盘外。
+    /// </summary>
+    private void RestoreHoloViewState(HoloViewState state)
+    {
+        if (_holo is not { } hv) return;
+        if (state.HasParallax) hv.ApplyParallax(state.NormX, state.NormY);
+        if (state.Pointer is { } p) hv.SetHover(hv.HitTest(p));
+    }
+
+    /// <summary>
+    /// 重建前把「开着的子盘」记成一份**与下标无关**的凭据。未开（或父项已找不到）为 null。
+    ///
+    /// 子盘里拖的那一行也一并记下：重开之后把光标停回它身上（按记录值找它的新行号），
+    /// 用户「拖着拖着一松手，子盘还开着、手里那行还在高亮」，不用再找一遍。
+    /// </summary>
+    private HoloReopen? CaptureHoloChildSpec()
+    {
+        if (_holo is not { } hv || hv.OpenChildSpec is not { } open) return null;
+        var parentMenuIndex = hv.MenuIndex(PanelFace.Main, open.MainIndex);
+        var child = _holoDragIndex is { } row ? hv.ChildItemAt(row) : null;
+        return new HoloReopen(parentMenuIndex, open.Item, child);
+    }
+
+    /// <summary>
+    /// 按凭据把子盘重新开在它所属的分组上；找不到就不开。
+    ///
+    /// 为什么按记录值而不是下标：重排之后主盘的显示行号整体变了，而重建后的菜单是
+    /// PersistMenu 写盘再解析出来的**新实例**——下标是唯一会骗人的那种索引。
+    /// 父项可能被拖出主盘（变成叶项）或整份消失，那时「重新开」无从谈起，静默收起即可。
+    ///
+    /// 开的是 <see cref="HoloPanelView.OpenChildImmediate"/>（**不播生长**）：这是重建之后的恢复，
+    /// 用户没有「展开」的意图，生长动画重放会被读成「子盘又打开了一次」（用户 2026-11-28 反馈）。
+    /// 凭据在这里**无论找没找到都清掉**：它只是一次重建的交接棒，留着会让后面每次重建
+    /// （换肤、热重载）都去重开一个用户此刻可能不想看的子盘。
+    /// </summary>
+    private void ReopenHoloChild(HoloPanelView hv, HoloReopen? reopen)
+    {
+        _holoPendingReopen = null;
+        if (reopen is not { } want) return;
+        if (hv.OpenChildSpec is not null) return;   // 已开（如 ReopenChildArc 抢先按原下标开了）就别再动
+        if (FindHoloRow(hv, want) is not { } row) return;
+        hv.OpenChildImmediate(row);
+        // 子盘里拖的那一行也把悬停停回去：用户松手之后手里那行仍高亮，
+        // 不用再找一遍。**只在高亮层面**——行序本身已经由重建后的视图给对了。
+        if (want.ChildItem is not { } child) return;
+        for (var i = 0; i < hv.Plan.Child?.Count; i++)
+        {
+            var rowItem = hv.ChildItemAt(i);
+            if (rowItem is null) continue;
+            if (Equals(rowItem, child) || rowItem.Label == child.Label)
+            {
+                hv.SetHover((PanelFace.Child, i));
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 在**新视图的主盘**里找那个分组现在占哪一行。先按记录值（同一份菜单实例内精确），
+    /// 再退回标签（跨实例，见 <see cref="HoloReopen"/> 的说明）；都没有就返回 null，
+    /// 由调用方退回「按原菜单下标」——那是**已知对方是同一个分组**时最可靠的一条（改名之后走它）。
+    ///
+    /// 为什么最后才退到下标：重排会让下标整体移位，盲目按下标找会指到别人身上；而「原下标那一行
+    /// 已经换成了别的分组」这种情形（对称交换 / 重排）一定是前两步先命中、走不到这里——
+    /// 走得到这里就等于「这一项没动过、只是内容变了」，那时下标与记录值一致，按它找是对的。
+    /// </summary>
+    private static int? FindHoloRow(HoloPanelView hv, HoloReopen want)
+    {
+        for (var row = 0; row < hv.MainItemCount; row++)
+            if (Equals(hv.RootItemAt(PanelFace.Main, row), want.Parent)) return row;
+        for (var row = 0; row < hv.MainItemCount; row++)
+            if (hv.RootItemAt(PanelFace.Main, row) is { } item && item.Label == want.Parent.Label) return row;
+        for (var row = 0; row < hv.MainItemCount; row++)
+            if (hv.MenuIndex(PanelFace.Main, row) == want.ParentMenuIndex) return row;
+        return null;
+    }
+
+    /// <summary>面板堆抬起派发（r2c-c1b）：与按下落点不一致=反悔（轮盘同款）；盘外=关闭；
+    /// 主盘分组行=展开/收起 toggle；快捷盘叶=启动 [原索引]；子盘叶=启动 [父原索引, 组内索引]，
+    /// 与轮盘 StepsToRing2 同构。索引一律经 MenuIndex 回 menu.Items 原位，
+    /// 上层 ResidentHost 按索引树解析动作（错一项=启动错程序，故映射必须在此链最上游）。
+    ///
+    /// 编辑态下点击**永不启动程序**（用户 2026-11-28 面板堆拖拽重排的实现一并接上）：试拖一下没拖成、
+    /// 或点偏一行，都会让程序当场启动并挡在设置面板前面。主盘分组行仍照常开合子盘——否则
+    /// 编辑态下进不去子盘、拖不了那些子行。非编辑态的分派与这一刀之前逐字相同。</summary>
+    private void HandleHoloClick(HoloPanelView hv, (PanelFace Face, int Index)? released)
+    {
+        var pressed = _holoPressed;
+        _holoPressed = null;
+        // 旗标与等值分离（r2c-c1e/reviewer P1）：原先 pressed is null 早退让「盘外按下+盘外抬起」
+        // 永远走不到下面的 Dismiss——轮盘同构路径会关，跨形态不一致。null==null 由 == 天然放行。
+        if (!_holoDown) return;
+        _holoDown = false;
+        if (released != pressed) return; // 反悔：按下与抬起落点不同（含盘外↔盘内互移）
+
+        if (released is not { } hit)
+        {
+            DismissRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
+        switch (hit.Face)
+        {
+            case PanelFace.Main:
+                if (hv.IsChildOpen && hv.ChildParentIndex == hit.Index) hv.CloseChild();
+                else hv.OpenChild(hit.Index);
+                hv.SetHover(hit);
+                break;
+
+            // **编辑态下点击永不启动程序**（用户 2026-11-28）：设置面板开着的时候，用户的动作意图
+            // 是「摆这些行」，而试拖一下没拖成、或点偏一行，都会让程序当场启动并挡在他面前。
+            // 主盘分组行仍照常开合子盘——否则编辑态下根本进不去子盘拖那些子行。
+            // 非编辑态一行不改（下面两条 else 才是日常通路）。
+            case PanelFace.Quick when _editMode:
+                break;
+
+            case PanelFace.Quick:
+                ItemActivated?.Invoke(this, new[] { hv.MenuIndex(PanelFace.Quick, hit.Index) });
+                break;
+
+            case PanelFace.Child when _editMode:
+                break;
+
+            case PanelFace.Child when hv.ChildParentIndex is { } p:
+                ItemActivated?.Invoke(this, new[] { hv.MenuIndex(PanelFace.Main, p), hit.Index });
+                break;
+        }
     }
 
     /// <summary>
@@ -501,6 +851,11 @@ public sealed class RadialWindow : Window
     /// <summary>诊断用：子弧是否可见。</summary>
     internal bool IsChildArcVisible => _view.IsChildArcVisible;
 
+    /// <summary>诊断用：**当前显示的那棵树**的不透明度（面板堆态取 holo 画布，轮盘态取轮盘画布）。
+    /// 与 <see cref="ResetForDormancy"/> 同取法 —— 休眠不变量「停放中的窗口必须是透明的」只能这样验：
+    /// 读孤儿轮盘画布会在面板堆态上给出一个永远为 0 的假绿。</summary>
+    internal double ContentOpacity => _holo is { } h ? h.Root.Opacity : _view.Root.Opacity;
+
     internal double ChildArcProgress => _view.ChildArcProgress;
 
     internal int ChildItemCount => _view.ChildItemCount;
@@ -512,14 +867,40 @@ public sealed class RadialWindow : Window
     ///
     /// 用在"往子环里加了一项、菜单重建之后"：不这么做的话用户加完一项，
     /// 子弧是收起的，他会以为"加进去的东西不见了"，得重新点一次才能确认。
+    ///
+    /// **这条只属于面板堆**（用户 2026-11-28 拖拽重排）。由 <see cref="ReopenHoloChild"/> 按记录值做的
+    /// 恢复才是重排后的正路，只有在它找不到记录值时这里才补一次「按原菜单下标猜」的兜底——
+    /// 所以面板堆这一支也走静态的 OpenChildImmediate（一次操作不该让人看到子盘被重新展开一次）。
     /// </summary>
     public void ReopenChildArc(int parentIndex)
     {
-        if (!_view.RootItemHasChildren(parentIndex)) return;
+        // 面板堆态走自己的开合（用户 2026-11-28 拖拽重排）：轮盘的 _path/子弧对面板堆毫无意义，
+        // 而那两行要 RootItemHasChildren —— 它问的是**轮盘视图**的根项，面板堆态下拿它对主盘分组
+        // 判真伪纯粹是巧合（主盘项恰好对应轮盘的第 parentIndex 项，但项数一变就对不上了）。
+        //
+        // 入参在这里也换了口径：调用方（ResidentHost → OverlayController）传的是**原菜单下标**，
+        // 而主盘显示行号只涵盖有子项的项、顺序也可能刚被拖过 —— 映射一律走这里，
+        // 让上层对两种形态都只说「哪一项」。
+        //
+        // 非面板堆态**直接返回**（原来的写法是继续往下走轮盘分支）。为什么必须拦住：
+        // 调用方 ResidentHost 的 `_reopenChildArcAfterRebuild` 不区分形态，而它最常被设置的场景
+        // 恰恰是「用户在面板堆里拖了一行」；那时窗口的形态未必不是轮盘（比如设置面板里正切在另一种形态上），
+        // 放过去就会把轮盘的 `_path` 静默改成「展开那一组」——用户没在轮盘上做任何事，却留下了一个
+        // 下次唤出才看得见的路径变更。轮盘自己的重开（Add/AddGroup 之后的子弧）走的是
+        // ApplyMenuCore 的 previousOpenParent 分支，不经过这里，所以拦住它不会丢任何既有行为。
+        if (_holo is not { } hv) return;
 
-        _path = LevelPath.AtRoot.SwitchBranch(parentIndex);
-        ExpandChildArcForPath(immediate: true);
-        _view.SetHover(parentIndex);
+        var row = PanelDragReorder.DisplayRowOf(MainMenuMap(hv), parentIndex);
+        if (row >= 0) hv.OpenChildImmediate(row);
+    }
+
+    /// <summary>面板堆主盘的「显示行号 → 原菜单下标」表（重排与重开子盘都要按原下标找人）。
+    /// Quick 面不在主盘上，故只交这一张。</summary>
+    private static List<int> MainMenuMap(HoloPanelView hv)
+    {
+        var map = new List<int>(hv.MainItemCount);
+        for (var i = 0; i < hv.MainItemCount; i++) map.Add(hv.MenuIndex(PanelFace.Main, i));
+        return map;
     }
 
     /// <summary>诊断用：展开某一项的子弧（等价于"点了一下它"）。探针走这条路径。</summary>
@@ -529,6 +910,34 @@ public sealed class RadialWindow : Window
         NavigateTo(_path.SwitchBranch(parentIndex), animate: false);
         _view.SetHover(parentIndex);
     }
+
+    // ---- 面板堆子盘恢复的测试接缝（单测要复现「拖完松手 → 重建」这条链，见 HoloReorderRestoreTests）----
+
+    /// <summary>面板堆视图（不在面板堆态时为 null）。</summary>
+    internal HoloPanelView? HoloViewForTest => _holo;
+
+    /// <summary>
+    /// 复现 ResidentHost 从重排请求到重建的整条链：先设好「重建后要重开谁」的旗标，
+    /// 再走菜单重建（RebuildForMenu → ApplyMenu），最后按旗标重开。
+    ///
+    /// 之所以要在这里复现而不是只测 ApplyMenu：用户看到的那一次「子盘又打开了一次」正是
+    /// **两条路径叠在同一个同步块里**（ApplyHoloCore 的记录值恢复 + 这里的按原下标重开），
+    /// 单看其中一条都看不出「开了两次」。
+    /// </summary>
+    internal void RebuildForMenuWithReopenForTest(MenuSpec menu, int parentIndex)
+    {
+        _reopenChildArcAfterRebuildForTest = parentIndex;
+        ApplyMenu(menu);
+        if (_reopenChildArcAfterRebuildForTest >= 0)
+        {
+            // 产品里这一句带 `if (_overlay.IsVisible)`：不可见时窗口体内的树随后会被压回休眠，
+            // 子盘开态与「可见」无关，测试里直接走。
+            ReopenChildArc(_reopenChildArcAfterRebuildForTest);
+            _reopenChildArcAfterRebuildForTest = -1;
+        }
+    }
+
+    private int _reopenChildArcAfterRebuildForTest = -1;
 
     /// <summary>诊断用：根环「＋」的索引。</summary>
     internal int AddSectorIndex => _view.AddSectorIndex;
@@ -634,7 +1043,8 @@ public sealed class RadialWindow : Window
         _lastPointer = localPoint;
         var hit = _view.HitTest(localPoint);
         HandleLeftDown(hit, localPoint);
-        HandleLeftUp(hit);
+        // 同真实路径：抬起点就是这次点击的位置（探针不移动真鼠标）。
+        HandleLeftUp(hit, localPoint);
         return hit;
     }
 
@@ -697,7 +1107,9 @@ public sealed class RadialWindow : Window
     internal HitResult ReleaseForProbe(Point localPoint)
     {
         var hit = _view.HitTest(localPoint);
-        HandleLeftUp(hit);
+        // 抬起点用调用方给的位置，**不读 _lastPointer**：探针的按下/移动/抬起是三次独立调用，
+        // 读字段的话「按下后没动就松手」会被误判成"挪到某处"（那样编辑态点击永远测不出来）。
+        HandleLeftUp(hit, localPoint);
         return hit;
     }
 
@@ -755,6 +1167,9 @@ public sealed class RadialWindow : Window
     public void StartInteraction()
     {
         _lastPointer = null;
+        // 面板堆的缓存点位同样作废：上一次唤出留下的落点与新唤出位置无关，
+        // 留着会让首帧的悬停/视差按一个用户此刻并不在的地方算（同 _lastPointer 的理由）。
+        _holoLastPointer = null;
         _pointerPoll.Start();
     }
 
@@ -804,13 +1219,19 @@ public sealed class RadialWindow : Window
     public void ResetForDormancy()
     {
         ResetAnimationState();
-        _view.Root.Opacity = 0;
+        // 透明度要清在**当前显示的那棵树**上：面板堆态下 _view 是孤儿轮盘画布，只清它等于没清——
+        // 停放窗口里留的是整盘终态位图，挪回屏幕的那一瞬先闪一帧（r4c 审查 P1，r4d 修复）。
+        if (_holo is { } hd)
+            hd.ResetForDormancy();
+        else
+            _view.Root.Opacity = 0;
     }
 
     public void StopInteraction()
     {
         _pointerPoll.Stop();
         _lastPointer = null;
+        _holoLastPointer = null;
     }
 
     /// <summary>
@@ -822,6 +1243,16 @@ public sealed class RadialWindow : Window
     {
         _view.DismissPanel();
         _view.ResetInteraction();
+        // 面板堆态的复位对象是 holo 本身（r2c-c1e/reviewer P1：c1b 登记了这条却没接线）——
+        // 不复位则子盘开态/hover 跨 Park/唤出残留；_view 两行对孤儿轮盘视图是无害空转，保持对称不动。
+        _holo?.ResetInteraction();
+
+        // c1e 审查 P2#1 采纳（r4c）：按下旗标随 Park/切形态一并复位——按住期间失焦收不到 MouseUp，
+        // 残留 true 会让下一轮「抬起无按下」被放行，可能误触 dismiss。
+        _holoDown = false;
+        _holoPressed = null;
+        // 拖拽态一并放下（停放/切形态之后那次按下已经不在任何一行上了）
+        ResetHoloDrag();
     }
 
     /// <summary>把窗口重新插回 topmost band 最前（不改变位置与尺寸）。</summary>
@@ -851,6 +1282,8 @@ public sealed class RadialWindow : Window
     /// </summary>
     public void PrepareEntrance()
     {
+
+        if (_holo is { } hz) { hz.PrepareEntrance(); return; } // r4c：面板堆入场通道自走（轮盘 _scale/_rotate 不在 holo 树上）
         if (!AnimationsEnabled())
         {
             ResetAnimationState();
@@ -879,6 +1312,8 @@ public sealed class RadialWindow : Window
 
     public void PlayEntrance()
     {
+
+        if (_holo is { } he) { he.PlayEntrance(); return; } // r4c：轮盘通道的 SetHover(-1) 与入场计划都在面板堆之外
         var motion = _tokens.Motion;
         _view.SetHover(-1);
 
@@ -930,6 +1365,8 @@ public sealed class RadialWindow : Window
     /// </summary>
     public void PlayExit()
     {
+
+        if (_holo is { } hx) { hx.PlayExit(); return; } // r4c：收散由盘级 scaleY/opacity 承担
         var motion = _tokens.Motion;
 
         if (!AnimationsEnabled())
@@ -955,6 +1392,8 @@ public sealed class RadialWindow : Window
     /// </summary>
     public void ResetAnimationState()
     {
+
+        if (_holo is { } hr) hr.ResetAnimationState(); // r4c：面板堆通道一并复位；轮盘三行对孤儿视图是幂等空转，保持不动
         _scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
         _scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
         _rotate.BeginAnimation(RotateTransform.AngleProperty, null);
@@ -963,6 +1402,10 @@ public sealed class RadialWindow : Window
         _rotate.Angle = 0;                 // 旋转也必须归零：残留角度会让整圈永久歪着
         _view.Root.Opacity = 1.0;
     }
+
+    /// <summary>本轮退场实际时长（r4c）：面板堆取 HoloExitMs、轮盘取全局 ExitDurationMs——
+    /// OverlayController 的 _exitTimer 用它，收散不再被轮盘 167ms 截断。</summary>
+    internal int CurrentExitMs => _holo is { } hq ? hq.ExitMs : _tokens.Motion.ExitDurationMs;
 
     /// <summary>
     /// 是否播放动画。用户显式设了就用他的选择，否则跟随系统
@@ -996,6 +1439,24 @@ public sealed class RadialWindow : Window
 
     private void OnMouseMove(object sender, MouseEventArgs e)
     {
+        // 面板堆的 hover 只控高亮（点击展开沿用产品既有语义——悬停展开已按用户历史要求退休；
+        // c1b 接点击）。GetPosition(hv.Root)：holo 画布就在树里，合法。
+        if (_holo is { } hv)
+        {
+            // _lastPointer 是轮盘侧处理器专用字段：留旧 holo 坐标会让切回轮盘首帧的
+            // EvaluateHover 拿过期点位误高亮（r2c-c1d/reviewer P2）。面板堆自己的点位每次现取。
+            _lastPointer = null;
+
+            // D 视差（r4b）：整窗归一指针位传入（window 即整个视口，原型 frame() 语义）。
+            var winPos = e.GetPosition(this);
+            _holoLastPointer = winPos;
+            hv.ApplyParallax(winPos.X / Width, winPos.Y / Height);
+            // 拖拽判定要先于高亮：过了阈值就把源行标出来，目标反馈交给下面的 SetHover（跟着指针走）。
+            TrackHoloDrag(hv, winPos);
+            hv.SetHover(hv.HitTest(e.GetPosition(hv.Root)));
+            return;
+        }
+
         _lastPointer = e.GetPosition(_view.Root);
         UpdateDragPreview();
         EvaluateHover();
@@ -1013,6 +1474,25 @@ public sealed class RadialWindow : Window
     {
         // 指针离开窗口，等价于落在环外：清掉高亮即可。
         // （以前这里要"安排一次子菜单收起"，悬停展开退休后没有这件事了。）
+        if (_holo is { } hv)
+        {
+            // 同 OnMouseMove：清残留指针再返回（r2c-c1d）。
+            _lastPointer = null;
+            _holoLastPointer = null;
+
+            // 离窗 = 这次拖拽到此为止（用户松手前就把指针拖出去了也一样）：不在这里放下，
+            // 拖拽态会一直挂到下一次按下——那一下就会被当成「上一次拖拽还在继续」，随手一点就换掉顺序。
+            // 为什么选「离窗即取消」而不是 Mouse.Capture：本窗口要逐像素透明、且不夺取焦点
+            // （工具窗 + 点击其它程序要让对方拿到焦点），捕获会把用户的右键/其它窗口的交互也扣在这里；
+            // 而这条路径要保的只是「拖出窗外松手不卡住」，取消是最小代价的一种做法。
+            if (_holoDrag is not null) ResetHoloDrag();
+
+            // 离窗把视差偏移一并归零（r4b）：残留偏移会让下次唤出首帧指针与盘面错位。
+            hv.StopParallax();
+            hv.SetHover(null);
+            return;
+        }
+
         _lastPointer = null;
         ApplyHighlight(-1, -1);
     }
@@ -1081,6 +1561,15 @@ public sealed class RadialWindow : Window
     {
         e.Handled = true;
 
+        // 面板堆按下=记录落点+置按下旗（r2c-c1b/c1e）；长按进编辑不在本批，不启动计时器。
+        if (_holo is { } hd)
+        {
+            _holoDown = true;
+            _holoPressed = hd.HitTest(e.GetPosition(hd.Root));
+            BeginHoloDrag(hd, e.GetPosition(this), _holoPressed);
+            return;
+        }
+
         var local = e.GetPosition(_view.Root);
         HandleLeftDown(_view.HitTest(local), local);
     }
@@ -1088,7 +1577,20 @@ public sealed class RadialWindow : Window
     private void OnMouseLeftUp(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
-        HandleLeftUp(_view.HitTest(e.GetPosition(_view.Root)));
+        if (_holo is { } hu)
+        {
+            var winPos = e.GetPosition(this);
+            // 抬起点现取一次：MouseMove 的缓存不一定更新过（同轮盘 HandleLeftUp 的理由）
+            _holoDragUp = winPos;
+            TrackHoloDrag(hu, winPos);
+            var released = hu.HitTest(e.GetPosition(hu.Root));
+            if (!EndHoloDrag(hu, released)) HandleHoloClick(hu, released);
+            return;
+        }
+        // 抬起点现取一次传进去：HandleLeftUp 要靠它判「原地松手 = 点击」（见那边的注释）。
+        var local = e.GetPosition(_view.Root);
+        _lastPointer = local;
+        HandleLeftUp(_view.HitTest(local), local);
     }
 
     /// <summary>
@@ -1187,20 +1689,49 @@ public sealed class RadialWindow : Window
     /// 比较的是区域与索引，所以"按下在 A、松开在 B"不会执行 B：那会让用户在
     /// 想取消的时候反而触发了另一个程序。
     /// </summary>
-    private void HandleLeftUp(HitResult released)
+    private void HandleLeftUp(HitResult released) => HandleLeftUp(released, _lastPointer);
+
+    /// <summary>
+    /// 抬起（带指针点位）。<paramref name="pointerAtUp"/> 是**抬起那一刻**的指针位置 ——
+    /// 不能直接读 <see cref="_lastPointer"/> 的理由：按钮抬起时 WPF 不一定先派发一次 MouseMove，
+    /// 那个字段可能还停在按下前的坐标上（真实路径下多数时候正好是按下点，但那是巧合，不是保证；
+    /// 探针则完全不移动它）。所以真实事件里现取一次传进来，缺省才退回字段。
+    /// </summary>
+    private void HandleLeftUp(HitResult released, Point? pointerAtUp)
     {
         if (_pressed is not { } pressed) return;
         _pressed = null;
 
         _pressStartedAtMs = 0;
 
-        // 这次按下已经变成拖拽：松手**不执行**该项，而是提交重排。
-        // 少了这一条，长按会顺带把程序启动一次 —— 用户想编辑，结果打开了程序。
+        // 这次按下已经变成拖拽，**但松手时指针挪过的距离才是最后的判别**：
+        // 原地松手是一次点击（编辑态下点分组扇区要能进子环 —— 见 HandleClick 里
+        // 「编辑态下也照常展开」那条注释），挪过阈值才是真的在拖、走提交重排。
+        //
+        // 为什么不是无条件放行点击：拖拽的语义是「按下处 ≠ 目标格」，此时若照样走
+        // HandleClick(released)，松开处的扇区就可能被执行 —— 用户想移动图标，结果启动了程序。
+        // 所以这里用与长按取消同一把尺子（LongPressMoveSlopDips）来夹住：
+        // 挪过阈值 → 维持旧的"提交重排、不执行"行为，一个字都不改。
         if (_pressBecameDrag)
         {
+            var travel = pointerAtUp is { } up
+                ? PressReleaseGesture.Travel(_pressPoint.X, _pressPoint.Y, up.X, up.Y)
+                : (double?)null;
+
+            if (!PressReleaseGesture.IsClick(travel, LongPressMoveSlopDips))
+            {
+                _pressBecameDrag = false;
+                CommitDrag();
+                return;
+            }
+
+            // 一次点击：干净地撤掉拖拽态再落到与普通点击同一个出口。
+            // 顺序要紧 —— EndDrag 会把被拖项放回自己的格子、清掉目标标记，
+            // 且**不发出** ReorderRequested（提交重排只走上面的 CommitDrag）；
+            // 留到 HandleClick 之后再撤，子环一换树，被拖的索引就指向新树上的别人了。
+            _view.EndDrag();
+            _pressedIndex = -1;
             _pressBecameDrag = false;
-            CommitDrag();
-            return;
         }
 
         if (released.Zone != pressed.Zone || released.Index != pressed.Index) return;
@@ -1223,6 +1754,126 @@ public sealed class RadialWindow : Window
         ReorderRequested?.Invoke(this, (_pressedIsChild ? _view.ChildArcParent : -1, from, to));
     }
 
+    // ---------------------------------------------------------------- 面板堆拖拽重排
+
+    /// <summary>
+    /// 面板堆按下：只在编辑态记下「可能要拖的那一行」。
+    ///
+    /// 非编辑态一个字都不记 —— 那条路径的按下/抬起/点击语义（含反悔等值检查）与这一刀之前逐字相同。
+    /// Quick 面不记：它是散项列表，没有可对齐的顺序语义（见 <see cref="PanelDragReorder.CanDrag"/>）。
+    /// </summary>
+    private void BeginHoloDrag(HoloPanelView hv, Point winPos, (PanelFace Face, int Index)? hit)
+    {
+        _holoDrag = null;
+        _holoDragging = false;
+        if (!_editMode || hit is not { } h) return;
+        if (!PanelDragReorder.CanDrag(h.Face)) return;
+
+        // 行的容器位置取视图那份行带（与命中同源）：拖拽判定用「指针相对行心的位移」，
+        // 而不是窗口里的绝对位移——主盘整体带倾角、还会跟着视差平移，绝对位移会把盘面的移动
+        // 也算成用户的手在动。
+        var center = RowCenterOf(hv, h) ?? winPos;
+
+        if (h.Face == PanelFace.Main)
+        {
+            var item = hv.RootItemAt(PanelFace.Main, h.Index);
+            if (item is null) return;
+            _holoDrag = new HoloDragOrigin(h.Face, h.Index, winPos,
+                hv.MenuIndex(PanelFace.Main, h.Index), item, -1, center, null, default);
+        }
+        else
+        {
+            // 子盘行的索引是组内序号（不是 menu.Items 的下标）：重排请求的 from/to 走这一层，
+            // 父项则要用**父项自己的**原菜单下标（经主盘映射），不是子盘行的序号。
+            if (hv.ChildParentIndex is not { } parentRow) return;
+            if (hv.ChildItemAt(h.Index) is not { } child) return;
+            var parent = hv.RootItemAt(PanelFace.Main, parentRow);
+            if (parent is null) return;
+            _holoDrag = new HoloDragOrigin(h.Face, h.Index, winPos, h.Index, child,
+                hv.MenuIndex(PanelFace.Main, parentRow), center, child, (parentRow, parent));
+        }
+
+        _holoDragIndex = h.Index;
+    }
+
+    /// <summary>该行行带四角的中心（窗口内坐标）。拿不到行带时返回 null（调用方退回按下点）。</summary>
+    private Point? RowCenterOf(HoloPanelView hv, (PanelFace Face, int Index) row)
+    {
+        var band = hv.RowBand(row.Face, row.Index);
+        if (band.Length == 0) return null;
+        var x = 0.0;
+        var y = 0.0;
+        foreach (var p in band)
+        {
+            x += p.X;
+            y += p.Y;
+        }
+        return new Point(x / band.Length * hv.Scale, y / band.Length * hv.Scale);
+    }
+
+    /// <summary>
+    /// 位移过阈值就进入拖拽态，并在源行上落一道强调（目标反馈由既有悬停跟着指针走）。
+    ///
+    /// 尺子与轮盘同一把：<see cref="PressReleaseGesture.Travel"/> + <see cref="LongPressMoveSlopDips"/>，
+    /// 而且量的是**指针相对行心的位移**——盘面随视差平移时行在屏幕上动，指针没动就不该算拖。
+    /// 一旦过阈值就不回头：拖回原处松手是「没换位」（空操作），不会又变回点击去启动程序。
+    /// </summary>
+    private void TrackHoloDrag(HoloPanelView hv, Point winPos)
+    {
+        if (_holoDrag is not { } origin) return;
+        if (!_holoDragging)
+        {
+            var travel = PressReleaseGesture.Travel(
+                origin.Point.X - origin.RowCenter.X, origin.Point.Y - origin.RowCenter.Y,
+                winPos.X - origin.RowCenter.X, winPos.Y - origin.RowCenter.Y);
+            if (travel <= LongPressMoveSlopDips) return;
+            _holoDragging = true;
+            hv.SetDragSource((origin.Face, origin.Index));
+        }
+    }
+
+    /// <summary>
+    /// 松手：算重排计划、派发、放下拖拽态。返回 true 表示这次松手已经被拖拽通路消化掉了
+    /// （**包括空操作的拖拽**）——那时不能再落到点击通路，否则「拖回原处松手」会启动程序。
+    /// 返回 false = 这次一直没进拖拽态，仍是一次点击（交给 <see cref="HandleHoloClick"/>）。
+    /// </summary>
+    private bool EndHoloDrag(HoloPanelView hv, (PanelFace Face, int Index)? released)
+    {
+        if (_holoDrag is not { } origin) return false;
+
+        var dragging = _holoDragging;
+        var plan = dragging ? PlanHoloReorder(hv, origin, released) : null;
+
+        ResetHoloDrag();
+
+        if (plan is { } p) ReorderRequested?.Invoke(this, p);
+        return dragging;
+    }
+
+    /// <summary>
+    /// 「(面, 源行, 目标行) → (parent, from, to)」的实现，判别本体在
+    /// <see cref="PanelDragReorder.Plan"/>（纯逻辑、可单测）。这里只负责那两个下标的**原菜单下标**换算。
+    /// </summary>
+    private (int ParentIndex, int From, int To)? PlanHoloReorder(
+        HoloPanelView hv, HoloDragOrigin origin, (PanelFace Face, int Index)? released)
+    {
+        if (released is not { } dst || dst.Face != origin.Face) return null;
+
+        // 子盘开着、拖主盘行时：目标行的行带可能被子盘压着——命中层是按渲染层序（Child 在前）判的，
+        // 所以压住的那些像素本来就点不到子盘之外的行，这里不需要额外的遮挡判断。
+        var targetMenuIndex = origin.Face switch
+        {
+            PanelFace.Main when dst.Index < hv.MainItemCount => hv.MenuIndex(PanelFace.Main, dst.Index),
+            PanelFace.Child when hv.ChildItemAt(dst.Index) is not null => dst.Index,
+            _ => -1,
+        };
+        if (targetMenuIndex < 0) return null;
+
+        return PanelDragReorder.Plan(
+            dragging: true, (origin.Face, origin.Index), (dst.Face, dst.Index),
+            origin.ParentMenuIndex, origin.MenuIndex, targetMenuIndex);
+    }
+
     /// <summary>
     /// 右键 = 编辑鼠标下的那一项。
     ///
@@ -1232,6 +1883,14 @@ public sealed class RadialWindow : Window
     private void OnMouseRightDown(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
+
+        // 面板堆右键=直接关闭（r2c-c1b，与轮盘「右键非项=取消」对齐；右键从不承担「返回」，
+        // 子盘开着也一样——收子盘走左键再点一次或 Esc）。
+        if (_holo is not null)
+        {
+            DismissRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
 
         if (_view.IsPanelOpen)
         {
@@ -1382,6 +2041,14 @@ public sealed class RadialWindow : Window
     /// </summary>
     private void HandleEscape()
     {
+        // 面板堆的 Esc 分层退出与轮盘语义对齐（r2c-c1a2）：子盘开着先收，再按才关覆盖层。
+        if (_holo is { } hv)
+        {
+            if (hv.IsChildOpen) hv.CloseChild();
+            else DismissRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
         // 从最内层开始逐层退出，是用户对 Esc 的一贯预期。
         if (_view.IsPanelOpen)
         {

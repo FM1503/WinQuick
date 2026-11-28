@@ -1,0 +1,45 @@
+{
+  "verdict": "pass-with-issues",
+  "issues": [
+    {
+      "severity": "P1",
+      "file": "src/WinQuick.Core/Design/DesignTokens.cs",
+      "line": 516,
+      "dim": "符合度",
+      "desc": "本单修复项 #2 新增的缓动通道 HoloExitOpacityEasing（连同 r4a 的 HoloEnterEasing/HoloExitEasing）没有登记进同文件第 120 行的 easings 守卫表——该表注释明文规定「缓动曲线必须能解析……漏掉一条曾经就漏过 childArcEasing，且不会有任何报错，静默退化成默认曲线」。触发条件：任何皮肤/token JSON 把 motion.holoExitOpacityEasing（或另两条 holo 曲线）覆盖为不可解析字符串时，HoloPanelView.PlayExit 的淡出通道静默改用默认曲线，本单要修的「收散不透明度曲线错配」以另一种形式复发，且四组回归锁全部使用 new MotionTokens() 默认值，无任何测试能捕获 JSON 侧漂移。",
+      "suggestion": "把 holoEnterEasing / holoExitEasing / holoExitOpacityEasing 三条补进 DesignTokens.cs 第 120 行的 easings 遍历表（表若带「全量覆盖」守卫测试，一并更新）。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.App/Radial/RadialWindow.cs",
+      "line": 471,
+      "dim": "缺陷",
+      "desc": "修复项 #9 只堵了 ApplyHoloCore 一条路：ApplyForm 从面板堆切回轮盘的分支（471 行 _holo = null）直接丢弃旧视图、不调 _holo.ResetInteraction()，在途生长的 CompositionTarget.Rendering 钩子会在静态事件上继续驱动已脱离视觉树的旧画布最长 ~360ms（morph+hold）才自摘——与 #9 修掉的正是同一类残留，仅换了条路径。",
+      "suggestion": "该分支置空前补 _holo.ResetInteraction()（或先 CancelMorph）。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.Core/Radial/PanelStackLayout.cs",
+      "line": 194,
+      "dim": "缺陷",
+      "desc": "FitChild 按修复项 #4 的公式「放不下才左移恰好够」实现正确，但 App 侧默认余量（落影 27+视差 4.8≈31.8）叠加子盘投影右缘后，典型子盘的 CenterX 被左移约 30+ 单位，与主盘右缘的原型缘距 40 被压到接近 0——不越界、不误触发逻辑，属观感侧余震（AC5 归用户），记录不升级。",
+      "suggestion": "若用户实测觉得两盘贴死，可改为「先收缩 reserve、仍放不下再挪盘」或对挪量设上限。"
+    }
+  ],
+  "summary": {
+    "p0": 0,
+    "p1": 1,
+    "p2": 2,
+    "toolCalls": 11,
+    "coverage": "审查对象=radial-holo-panels-r4d changed-files 十文件的当前实现：HoloPanelView.cs 按 r4c 快照→当前增量审（并剔除可归属任务#20-#24 的 fit-fix 叠加，如 EntranceOpacityFrames 删除、双列改恒单列——不计本单）；RadialWindow.cs / OverlayController.cs / DesignTokens.cs / tokens.json 按工作区 diff 审；HoloMotion.cs / PanelStackLayout.cs 及三个测试文件全读。expect_after 八条逐项核对全部在位；修复清单 #1/#2/#4/#5/#6/#7/#8/#9(ApplyHoloCore 路)/#10/#11 落位属实（#3 的产物被后续带次删除，不归本单）；CurrentExitMs 计时随形态、休眠分流、Func<bool> 实时开关、Show() 命中恢复（控制器 IsVisible 为逻辑标志，退场窗内 Show 可达该行）均验证通过。",
+    "unverified": [
+      "RingForm.cs / SkinPanel.xaml(.cs) 工作区亦有改动但不在本单 changed-files，未审（归属后续 band）。",
+      "委派称 tier M，单据 frontmatter 及修复项 #14 自证为 tier L——按单据声明的 L 判定分级，未开分级合规 issue。",
+      "tokens.json 新键经 System.Text.Json 按名反序列化直落 MotionTokens 属性，未在运行时验证与代码默认值的一致性（守卫缺口已并入 P1）。"
+    ],
+    "outOfScope": [
+      "DesignTokens.cs 尾部存在改动前就有的悬空 /// <summary>（diff 上下文行，非本次引入）。",
+      "r4d 单据修复项 #7 自认未上锁（退场从当前值起步仅代码推理确认），本次代码核实该实现正确。"
+    ]
+  }
+}

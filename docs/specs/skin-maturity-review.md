@@ -1,6 +1,6 @@
 ---
 slug: skin-maturity-review
-status: draft
+status: approved
 code-files: none
 date: 2026-11-21
 ---

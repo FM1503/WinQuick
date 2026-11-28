@@ -274,4 +274,19 @@ public class DesignTokensTests
         var broken = new DesignTokens { Motion = new MotionTokens { EntranceEasing = "ease" } };
         Assert.Contains(broken.Validate(), p => p.Contains("entranceEasing"));
     }
+
+    [Fact]
+    public void Validate_CatchesUnparseableHoloEasing()
+    {
+        // 面板堆三条曲线只被 App 侧消费，其余单测全用默认值 —— JSON 侧覆盖成坏串时
+        // 只有本表会报。逐条钉死，防止再出现 childArcEasing 那种「漏登记 = 静默退化」。
+        var brokenEnter = new DesignTokens { Motion = new MotionTokens { HoloEnterEasing = "ease-in" } };
+        Assert.Contains(brokenEnter.Validate(), p => p.Contains("holoEnterEasing"));
+
+        var brokenExit = new DesignTokens { Motion = new MotionTokens { HoloExitEasing = "bounce" } };
+        Assert.Contains(brokenExit.Validate(), p => p.Contains("holoExitEasing"));
+
+        var brokenOpacity = new DesignTokens { Motion = new MotionTokens { HoloExitOpacityEasing = "" } };
+        Assert.Contains(brokenOpacity.Validate(), p => p.Contains("holoExitOpacityEasing"));
+    }
 }

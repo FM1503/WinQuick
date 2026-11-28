@@ -1,0 +1,29 @@
+{
+  "verdict": "pass-with-issues",
+  "issues": [
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.App/Radial/HoloPanelView.cs",
+      "line": 632,
+      "dim": "缺陷",
+      "desc": "HoloTextFit.Layout 的 Skip 档契约是「返回数组比输入短」（HoloTextFit.cs:109），但 ReflowMorphTitle 按 places[i] 对位 _morphTitleGlyphs[i]/_morphTitleTexts[i] 且 shown 从 widths[0] 起累加——若首字左右缘跨在盘左缘上（lx0 < −hw < lx1，HoloTextFit.cs:162-166 跳过它继续排后续字），数组整体错位一格：第 i 个字画到第 i+1 格的矩阵上、末字丢失。触发需生长起点题带在子盘左缘外约 76 单位以上（按默认档 −174 与「α 从 0.4 起显」粗算，跨左缘的窗口全部落在 α=0 区间，默认配置不可见）；该不变式「起点左移量 ≲ 76 单位」没有任何代码或断言守卫，换 ChildDepth/行偏移/标题长字的首字符宽即可能进入可见窗。shown 带宽循环同样按 0 起累加，越界窗内带宽判定也偏移一格。",
+      "suggestion": "让 Skip 档保序对齐：Layout 对被跳过的字回占位（Visible=false 的 placement），或返回字→原索引映射；ReflowMorphTitle 按索引取 places 而不是按结果序号。另可加一条视图断言「α>0 的帧上 places.Length == glyphs.Length」。"
+    }
+  ],
+  "summary": {
+    "p0": 0,
+    "p1": 0,
+    "p2": 1,
+    "toolCalls": 12,
+    "coverage": "增量修复轮复审（只审两条 P1 的修复面）：TitleAnchor 单一真源（HoloPanelView.cs:415-428，静态 1146/生长 604/单测 409-412 三处同一式，落定帧与 DrawBody 逐点重合按构造成立，除式 sLeft 恒正、题带在盘外时 labelX0 同向放大符合设计）、SetMorphPoints 同帧 ReflowMorphTitle 且只改矩阵不新建元素（551-568、595-641，宿仅在 StartMorph 491-493 建一次，首帧 497）、GlyphOverflow Throw/Skip 两档（HoloTextFit.cs:12-19、101-181，标签 10 参重载恒 Throw，Throw 档行为与原契约一致，Skip 只在标题路径生效）、FinishMorph 先取 titleHosts(697) 再 CancelMorph(700) 后同帧摘 head/host/poly(704-709) 再 DrawBody——两条 P1 判定已消除。三条变异锁核对非恒真：HoloTextFitTests:207-223（越界两档+正常输入两档同结果对照）、HoloPanelViewTests:679-730（落定摘宿：ChildBodyGlyphHostCount=3、ChildBodyGlyphText 判别「分组甲分组甲」、按同一 TitleAnchor/Skip 复算）、:559-671（题带逐帧：按当帧 head 独立复算并含首字单独对照位）。HoloPanelView.cs 未被 git 跟踪，无逐字节基线可比，「diff」按委派声称的修复区域重建并全读；未细看：HoloTextFit.cs 其余数学（AngleAt/Project 上轮已审）、112 测绿灯以 test-report 为准未复跑。",
+    "unverified": [
+      "是否存在产品可达配置使题带起点左移出盘缘 ≳76 单位（首字跨缘跳过落入 α>0 可见窗）——默认档粗算不触发，未做全配置遍历，故 P1 疑点降级为 P2。",
+      "生长 shown 循环按题带右界 localRight（B 点≈倒角切点）裁字，而静态 DrawBody 只按盘半宽守卫；长标题时个别字可能到落定帧才补齐（比静态多藏一格），未构造出确定触发的产品参数。",
+      "CompositionTarget.Rendering 钩子在 Unloaded/Dispose 绕过路径上是否必摘（上轮 unverified 项，本轮未见对应新处理）。"
+    ],
+    "outOfScope": [
+      "HoloTextFit.cs:148-149 注释称「标题模式（有 maxLocalX）不守左缘」，实际代码按 overflow 档决定且 ReflowMorphTitle 并未传 maxLocalX——纯注释与实现口径不符，行为本身按 Skip 正确。",
+      "工作区相对 HEAD 的其余 diff（RadialWindow/OverlayController/tokens 等）属 fit-fix/r4d 历史轮，上轮报告已声明移出本面。"
+    ]
+  }
+}

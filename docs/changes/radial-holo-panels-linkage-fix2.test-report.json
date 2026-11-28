@@ -1,0 +1,7 @@
+{
+  "records": [
+    { "item": "AC1 变更表编译+应用：1 patches applied，q1/q4/q5/q6 分发分支与闭合全部在位（竖线 \\| 转义正确，expect_after 三子串命中）", "command": "node \"C:/Users/22572/.zcode/cli/plugins/cache/dev-sop/dev-sop/1.9.0/scripts/compile-change.mjs\" docs/changes/radial-holo-panels-linkage-fix2.md | python -", "durationMs": 10000, "result": "pass" },
+    { "item": "AC2 页恢复且自检全绿：当轮仍 exit 1（残余阻塞=fix1 序号 4 漏括号，非 fix2 自身；决策层解析器二分定位）；fix3 后同命令终验 16 行全绿 exit 0（执行时点=fix3 后）", "command": "node preview/_verify.mjs file:///D:/Work/WinQuick/preview/holo-panels-preview.html", "durationMs": 25000, "result": "pass" }
+  ],
+  "summary": { "passed": 2, "failed": 0, "note": "fix2 交付物（完整分发器）经修复链终验有效", "deferred": "AC3 观感挑选——用户浏览器实操" }
+}

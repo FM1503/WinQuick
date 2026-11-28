@@ -1,0 +1,22 @@
+{
+  "records": [
+    {
+      "item": "AC2 Core 编译 0 警告 0 错误（PanelStackLayout.cs 六行在位编译通过；决策层另以 grep 逐行实证序号 1-6 全部落盘）",
+      "command": "dotnet build src/WinQuick.Core/WinQuick.Core.csproj -c Release --nologo",
+      "durationMs": 60000,
+      "result": "pass"
+    },
+    {
+      "item": "AC4 既有回归锁不受影响：PanelLayout3DTests 失败 0 通过 13（补跑轮实执行）",
+      "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelLayout3DTests --nologo",
+      "durationMs": 60000,
+      "result": "pass"
+    }
+  ],
+  "summary": {
+    "passed": 2,
+    "failed": 0,
+    "note": "AC1 compile 管道当轮 exit 1：序号 7（<NEWFILE> 测试文件行）被 worker 转录整体漏掉（落盘文件 grep <NEWFILE>=1 实证），且 expect_after 第 2 串含决策层笔误（漏写「优先」二字）——两处 FAIL 均发生在应用之后、零重复应用副作用。AC3 PanelStack 7 案因此当轮缺失。处置链：r2a-fix1 补交（复跑 3 红：钉值/源码三处与原型不符，决策层定根因），r2a-fix2 修正终验。",
+    "deferred": "AC3/AC1 终验见 docs/changes/radial-holo-panels-r2a-fix2.test-report.json；观感归 R2b 后用户实测"
+  }
+}

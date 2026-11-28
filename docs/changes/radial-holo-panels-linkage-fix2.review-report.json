@@ -1,0 +1,27 @@
+{
+  "verdict": "pass",
+  "issues": [],
+  "notes": [
+    "链上事实转述（本轮修复对象，计 note 非 issue）：linkage 序号 8 新内容单元格未转义 ASCII 竖线被 splitPipeRow 截断，落盘仅剩残缺分发器三行（if(state.band===\"q2\" 断句）。本轮以整块替换重建 drawBandCommon——快照 diff 证实 before 仅 295-297 三行、after 19 行完整函数，其余文件内容零改动。",
+    "重建内容与 linkage 序号 8 单元格意图逐字符比对：q2/q3 早退、q1 尖角（tip=from，bx=tgt[0]+3）、q4 漏斗（[rowTop,rowBot,cq[3],cq[0]] 卷序+fill-box 左缘生长）、q5 色标（cq[0] 内收 3px、高 20px）、q6 收腰舌（伸 12px 两端各收 3px）——除竖线已转义为 \\| 外无任何语义偏移，无夹带。",
+    "几何正确性抽查（本轮引入文本自身的审查）：q4 四边形顶点序下行→左下→左上→回顶，简单多边形无自交（行高≈40px、子盘左缘 x>行右缘 x 恒成立）；q6 收腰要求行高>6px，现状 RH 满足；q1 三角 ±10px 底边在 childGap=26 下 tip→base 跨度≥13px 不退化；q5 rect 坐标全取 cq[0]，子盘翻转 tilt 下贴标题区。bandsvg 为 pointer-events:none（191 行），本函数产物不构成命中遮挡。未发现轮内引入且链尾残留的缺陷。",
+    "语法与链尾态：本函数闭合完整（}收尾+return 齐备），与 fix1 的 587 行漏括号无关（该处由 fix3 闭环）；q 系四断言在 fix2 后仅差 hideChild 括号即可全绿，本轮未越界去动 fix1 遗留行，符合「影响面：仅 q 系连接渲染」自声明。",
+    "执行书符合度：diff 单 hunk 对应变更表序号 1，无执行书外改动。expect_after 三子串（state.band===\"q6\"/血缘色标/卯榫凸舌）链尾均在位。",
+    "分级合规（tier M）：通过——单文件、无新建、无接口/依赖/配置变更；review-lint 无 fileset 外语义违规。",
+    "上下文注：链尾仍存的 q3 morphChildPoly done() 盖住子行与无代际令牌问题（linkage 报告 P1-1/P1-2）位于本函数之外的 289-294/541-546 行，属 linkage 轮交付物，本轮授权范围（重建分发器）未授权触碰，不计本轮问题。"
+  ],
+  "summary": {
+    "p0": 0,
+    "p1": 0,
+    "p2": 0,
+    "checked": [
+      "AC1 变更表编译+应用（1 patch）：通过——diff 证实仅 295-297→19 行整块替换，expect_after 三子串在位",
+      "AC2 _verify 判绿：通过（fix2 态仍因 fix1 漏括号整页 SyntaxError，链尾经 fix3 后本机复跑 16 行全绿 exit 0；本函数自身无致错点）",
+      "重建文本与 linkage 序号 8 意图一致性：通过——逐字符比对除转义外无偏移",
+      "q 系六档分发恢复（q2/q3 静态无线早退、q1/q4/q5/q6 出图）：通过",
+      "分支几何/卷序核查：通过——无自交、无退化（RH/childGap 现值下）",
+      "执行书符合度：通过——单 hunk 单条目，零夹带",
+      "分级合规（tier M）：通过"
+    ]
+  }
+}

@@ -492,6 +492,65 @@ public static class AddSectorProbe
                 results.Add(("子环拖拽发出的是子层重排（父索引为该项）",
                     reorder is { } cr && cr.ParentIndex == childParent,
                     reorder?.ToString() ?? "无"));
+
+                // 5.7) **编辑态下点分组扇区 = 切换到它的子环**（docs/changes/fix-editmode-click-expand-childarc.md）
+                //
+                // 用户验收报的：进设置后点有子项的分组，子环不切换。根因是编辑态按下即进拖拽，
+                // 松手无条件走 CommitDrag 再 return —— 点击通路永远不可达。
+                // 这里两个方向都核：原地松手 = 点击（子弧换到被点那一项）；移出阈值 = 拖拽（不展开子环）。
+                var otherParent = -1;
+                for (var i = 0; i < menu.Items.Count; i++)
+                    if (i != childParent && menu.Items[i].HasChildren) { otherParent = i; break; }
+
+                if (otherParent >= 0)
+                {
+                    overlay.SetEditModeForProbe(true);
+                    await Task.Delay(250);
+                    overlay.ReopenChildArc(childParent);
+                    await Task.Delay(300);
+
+                    var otherPoint = ToLocal(Vec2.FromPolar(midRadius, spans[otherParent].CenterDeg),
+                        tokens.Radius.WindowSize);
+
+                    ResetRecorders();
+                    reorder = null;
+                    overlay.PressForProbe(otherPoint.X, otherPoint.Y);
+                    overlay.ReleaseForProbe(otherPoint.X, otherPoint.Y);   // 原地松手：位移 0
+                    await Task.Delay(350);
+
+                    ProbeOutput.Kv("编辑态下点另一个分组：子弧父项",
+                        overlay.ChildArcParentForProbe.ToString());
+                    ProbeOutput.Kv("　按下前父项", childParent.ToString());
+                    ProbeOutput.Kv("　是否发出重排", reorder?.ToString() ?? "(没有)");
+                    ProbeOutput.Kv("　是否仍在拖拽态", overlay.IsDraggingForProbe ? "是（异常）" : "否");
+                    results.Add(("编辑态下原地松手点分组扇区 = 切换到它的子环（点击不再被拖拽吞掉）",
+                        overlay.ChildArcParentForProbe == otherParent && reorder is null,
+                        $"parent={overlay.ChildArcParentForProbe}（期望 {otherParent}），reorder={reorder?.ToString() ?? "无"}"));
+                    results.Add(("　点击松手后拖拽态已撤销",
+                        !overlay.IsDraggingForProbe, ""));
+
+                    // 对照：挪过阈值再松手**不能**被当成点击 —— 否则拖拽重排会顺手展开子环。
+                    overlay.ReopenChildArc(childParent);
+                    await Task.Delay(300);
+                    var fromPoint2 = ToLocal(Vec2.FromPolar(midRadius, spans[otherParent].CenterDeg),
+                        tokens.Radius.WindowSize);
+                    var toPoint2 = ToLocal(Vec2.FromPolar(midRadius, spans[0].CenterDeg),
+                        tokens.Radius.WindowSize);
+                    overlay.PressForProbe(fromPoint2.X, fromPoint2.Y);
+                    overlay.MovePointerForProbe(toPoint2.X, toPoint2.Y);
+                    overlay.ReleaseForProbe(toPoint2.X, toPoint2.Y);
+                    await Task.Delay(300);
+
+                    ProbeOutput.Kv("　（对照）移过阈值后子弧父项",
+                        overlay.ChildArcParentForProbe.ToString());
+                    results.Add(("≤ 阈值的位移才算点击：移出阈值后松手不展开子环",
+                        overlay.ChildArcParentForProbe == childParent,
+                        $"parent={overlay.ChildArcParentForProbe}（期望保持 {childParent}）"));
+                }
+                else
+                {
+                    ProbeOutput.Kv("（跳过 5.7：菜单里只有一个带子项的分组，切分支无从核对）", "");
+                }
             }
 
             // 6) 编辑态下 Esc 只退出编辑态，覆盖层仍在

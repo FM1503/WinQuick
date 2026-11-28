@@ -1,0 +1,7 @@
+{
+  "records": [
+    { "item": "AC1 三处 Edit 落位：226.1755/0.9587636 残留计数均 0、注释块空行模式 0（grep -P 可用未走 awk 备援）；块 old_string 唯一性经 Python str.count 复核（Build(355,300,600,8,4,(13,1)) 全文 3 处，故整块匹配——worker 处理正确）；断言/容差/代码行零触碰", "command": "变更单「验证」前三条静态 grep", "durationMs": 5000, "result": "pass" },
+    { "item": "AC2 计划层 7 案仍全绿：失败 0、通过 7（决策层裁定 fix 类小改单一律 Edit 模式，compile-change 的 trim/<NL> artifacts 三复发是本单改道动因，已写根因节）", "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelStackLayoutTests --nologo", "durationMs": 30000, "result": "pass" }
+  ],
+  "summary": { "passed": 2, "failed": 0, "note": "fix4=r2a-fix3 审查 P2×2 闭环：注释正源数字改 reviewer 独立复算值（0.9587651/226.1751/201.776/209.876），空行 artifacts 清除", "deferred": "无" }
+}

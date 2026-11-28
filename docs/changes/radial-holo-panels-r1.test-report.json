@@ -1,0 +1,8 @@
+{
+  "records": [
+    { "item": "AC1 变更表编译+应用：3 patches applied（两个新文件 <NEWFILE> + spec §2-3 拍板行更新；expect_after 三串命中）", "command": "node \"C:/Users/22572/.zcode/cli/plugins/cache/dev-sop/dev-sop/1.9.0/scripts/compile-change.mjs\" docs/changes/radial-holo-panels-r1.md | python -", "durationMs": 10000, "result": "pass" },
+    { "item": "AC2 Core 编译 0 error（已成功生成、0 警告 0 错误）", "command": "dotnet build src/WinQuick.Core/WinQuick.Core.csproj -c Release --nologo", "durationMs": 60000, "result": "pass" },
+    { "item": "AC3 PanelLayout3D 单测：当轮 失败 1 通过 12——红项定性=测试断言自身错（tilt≠0 时 Expected 取了左缘插值而非 92% 列位点；实现与原型 rowBandQuad 逐式一致无缺陷），由 r1-fix1 修正断言后同命令复跑 失败 0 通过 13（记录时点=r1-fix1 终验）", "command": "dotnet test tests/WinQuick.Core.Tests --filter PanelLayout3DTests --nologo", "durationMs": 120000, "result": "pass" }
+  ],
+  "summary": { "passed": 3, "failed": 0, "note": "r1=面板堆数学层（PanelLayout3D）+13 条回归锁；测试断言自错的教训已按 CenterZones 惯例写入方法注释", "deferred": "观感归 R2/R3（HoloPanelView 接线后用户实测形态切换）" }
+}

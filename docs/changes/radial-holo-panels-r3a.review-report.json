@@ -1,0 +1,64 @@
+{
+  "verdict": "pass-with-issues",
+  "meta": {
+    "slug": "radial-holo-panels-r3a",
+    "tier": "M",
+    "review": "quick",
+    "date": "2026-11-24",
+    "method": "当前文本逐块核对（工作区叠加 r1/r4a/r4b 未提交轮次，行号以实测为准；未用 HEAD 逐轮 diff 归因）；review-lint 脚本不存在（scripts/review-lint.mjs MODULE_NOT_FOUND），机器预检跳过；expect_after 四项 grep + 变更单验证链（build + 两组测试 + 两条 grep）全部复跑实测",
+    "note": "验证链实测：dotnet build 0 警告 0 错误；PanelLayout3DTests 13 绿；PanelStackLayoutTests 7 绿；grep \"RingForm.HoloPanels\" xaml.cs=1（≥1 达标）；grep \"四种形态共用同一套角度区间\" xaml=0（计数 0 时 grep 退出码 1，按变更单口径以计数值判定）——与变更单验证节预期逐项吻合"
+  },
+  "issues": [
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.App/Radial/RadialRingVisual.cs",
+      "line": 491,
+      "dim": "符合度",
+      "desc": "清单外残留：注释仍写「命中测试仍然用 RadialLayout 的角度区间 —— 四种形态共用同一套区间」。这正是 r3a 背景判定『第五卡出现后将误导』的同型句式（变更单因此订正了 SkinPanel.xaml 同句），但该处未同步改为 RingForm.cs 新头注的「环形四形态」口径。就代码事实而言此处描述环形扇区路径本身不假（HoloPanels 不走 RadialRingVisual），故仅措辞误导、非行为缺陷；且文件在 changed-files 清单外，本单内补改属越界。",
+      "suggestion": "随下一轮触碰该文件的变更单顺手改为「环形四形态共用同一套区间（面板堆不走此路）」，或登记为待办文案订正项。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.App/Radial/SectorGeometry.cs",
+      "line": 81,
+      "dim": "符合度",
+      "desc": "清单外残留：「按形态生成扇区路径。四种形态共用同一套角度区间（命中测试因此不用改）」——同型「四种形态」总集合口径未订正。扇区生成路径的实际消费方确为环形四形态，语义不假；但与 r3a『文案与实现同轮收口』的自述目标相比收口不完整。",
+      "suggestion": "同上：改为「环形四形态」口径，随下次触碰该文件的轮次收口。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.App/Radial/SkinPanel.xaml.cs",
+      "line": 273,
+      "dim": "缺陷",
+      "desc": "登记文件内残留计数：历史注释「原来这里是 BuildLists()（清空重建 6+4 行）」中的「4」为形态行数快照，r3a 后实际形态行为 5（皮肤行按 85 行注释口径也已非 6）。该句语义上是『当年实测代价』的历史陈述，不构成当前行为误导，非硬编码校验，故 P2 可修可不修；列此仅为『其他地方还写死 4』排查项的如实登记。",
+      "suggestion": "若要订正可加「（当时）」限定词，如「清空重建 6+4 行（当时口径）」；不改亦可。"
+    }
+  ],
+  "block_verification": {
+    "1": "SkinPanel.xaml.cs 95-97：两行 r3a 注释 + foreach 数组含 RingForm.HoloPanels，与序号 1 新块逐字一致 ✓；旧行 `{ Pie, Rounded, Petal, Dial })` 仅存于 git diff 的删除侧，工作区无残留 ✓；G1=1 ✓；git diff 体与该块逐字对应、无夹带改动 ✓",
+    "2": "SkinPanel.xaml 102：新 hint 与序号 2 新块逐字一致 ✓；G2=1、G3=0（旧「四种形态共用同一套角度区间」已清除）✓；该行 ASCII 双引号计数=2（恰为 Text 属性定界），「」()/，全角无 ASCII 引号混入，XAML 属性语法合法 ✓；git diff 体仅该行一处变化 ✓；新句引用的 docs/specs/radial-holo-panels.md 实际存在（8786B）✓",
+    "3": "RingForm.cs 11-15：新头注五行与序号 3 新块逐字一致 ✓；G4=1；「本批只做」旧措辞 grep=0 已消失 ✓；RingForm.HoloPanels 枚举成员存在（RingForm.cs:36，含 doc 注释 32-35）✓；Parse/IdOf/NameOf/TaglineOf/Metrics 五处 switch 均已有 HoloPanels 分支，无遗漏 ✓",
+    "语义抽查": "『行构建/选中态走通用路』属实：BuildFormRow（193-238）仅消费 RingForms.NameOf/TaglineOf，第五卡零特判；选中态 UpdateSelectionVisuals（308-312）与 RefreshTextColors（345）对 _formRows 纯循环，无下标/计数硬编码；点击直通 Select→_apply，无形态数假设。『默认仍轮盘（配置不动）』属实：RingForms.Parse `_ => RingForm.Pie` 兜底保留（49 行），本单 diff 未触碰任何配置文件。『呈现分流由 RadialWindow.RebuildForSkin 负责』属实：RebuildForSkin（RadialWindow.cs:449）459 行 `if (form == RingForm.HoloPanels)` 分流存在并进 ApplyHoloCore（深审不在本单范围）。头注「HoloPanelView + PanelStackLayout 独立路径」为模块级指称：HoloPanelView.cs:30 与 PanelStackLayout.cs（类型 PanelSpec/PanelStackPlan/PanelStackHit/PanelStackPlanBuilder）均实存，说法成立（spec 未用该词作类型名，注释亦未以类型名义引用，不构成问题）。",
+    "验证链": "build 0 错误 / 13 绿 / 7 绿 / grep≥1 / grep=0 —— 五项全部实测复现变更单预期，非采信转述"
+  },
+  "tier_compliance": "3 个 changed-files 全为修改、无新建文件、净变更 3 文件合计 +12/-6 行（含注释）；tier M 判据（单项目内功能调整，非新功能/新项目/UI 新界面）成立——第五卡复用既有 BuildFormRow 通用路，属形态体系入口收口而非新界面；frontmatter changed-files 与正文清单表逐字一致；git 工作区中 RadialWindow.cs/HoloPanelView/tokens 等其余 dirty 文件属 r2/r4 系列轮次（未提交叠加），不计入 r3a 面。",
+  "scope_note": "r3a=皮肤面板第五形态卡 + 两处文案订正（SkinPanel.xaml.cs 数组、SkinPanel.xaml hint、RingForm.cs 头注），仅审该清单三文件的登记块。实现早于审查落盘，同仓其后另有 r4a/r4b 等轮次改动（HoloPanelView.cs/RadialWindow.cs/PanelLayout3D/tokens，均未触碰本单三文件），行号相对变更单登记文本存在漂移——本审查以当前文本为准。已知边界不报：面板堆动效缺失（r4 系列在修）、点击展开交互语义（用户拍板）、r3a 之外并行改动。RadialRingVisual/SectorGeometry 两处「四种形态」残留为清单外未订正文案，按排查要求如实登记 P2，非本单越界。",
+  "summary": {
+    "p0": 0,
+    "p1": 0,
+    "p2": 3,
+    "checked": [
+      "三处登记块逐字落位、旧文本清除——通过（1=新 foreach+注释、2=新 hint、3=新头注；旧行仅存于 diff 删除侧）",
+      "expect_after 四项 grep 实测——通过（1/1/0/1 全达标）",
+      "变更单验证链复跑——通过（0 错误、13 绿、7 绿、≥1、0 逐项复现）",
+      "第五卡走通用路（BuildFormRow/选中态/_apply 零特判、零硬编码计数）——通过",
+      "RingForm.HoloPanels 枚举存在且 Parse/IdOf/NameOf/TaglineOf/Metrics 全分支接线——通过",
+      "「其他地方还写死四」排查——SkinPanel 两文件干净；清单外 RadialRingVisual.cs:491、SectorGeometry.cs:81 两处同型「四种形态」措辞未随轮收口——P2#1/#2；xaml.cs:273「6+4 行」历史数字注轻微过时——P2#3",
+      "XAML 属性语法安全（全角括号、无 ASCII 引号混入）——通过",
+      "RebuildForSkin 对 HoloPanels 分流存在（459 行）——通过（深审不在本单）",
+      "默认仍轮盘、配置零触碰——通过",
+      "越界夹带抽查（xaml.cs/xaml diff 体与登记块逐字对应）——通过",
+      "tier M 合规 + frontmatter 与实际一致——通过"
+    ]
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "verdict": "pass-with-issues",
+  "issues": [
+    {
+      "severity": "P2",
+      "file": "preview/holo-panels-preview.html",
+      "line": 733,
+      "dim": "缺陷",
+      "desc": "本轮 <NL> 转录残留（链尾仍存在）：序号 2/3/4 新内容以 <NL> 起头，替换后在 selfCheck 断言块（733 行）、drawOldWheel（654 行）、hideChild else 分支前（587 行）各留一行多余空行；其中 587 行在 fix3 整行改写后又与其新空行叠成双空行（见 fix3 报告）。无功能影响，属变更表新内容用 <NL> 起头的转录痕迹。",
+      "suggestion": "后续轮整行改写时顺手删除多余空行，或变更表新内容不以 <NL> 起头。"
+    },
+    {
+      "severity": "P2",
+      "file": "preview/_verify.mjs",
+      "line": 77,
+      "dim": "测试",
+      "desc": "假绿防线仍存在一条未闭环路径：evaluate 表达式在页面没有 #selfcheck 元素时返回哨兵文本「(页面没有 selfcheck 元素)」，它非空、不含 ✗/❌/出错/失败/不达标，三条判红子句全部漏过——URL 传错或页面整体未加载时仍判 exit 0「全部通过」。此为 _verify 既有行为、非本轮引入，但本轮交付物正是「判红词表补全」，该缺口在同一防线同一函数内未覆盖。对本验证流程影响有限（URL 固定、selfcheck 为静态 HTML 元素），故计 P2。",
+      "suggestion": "判红子句追加对哨兵的显式匹配（如 || !r.check.trim() || r.check.startsWith(\"(页面没有\")），或让 evaluate 对缺失元素直接返回空串。"
+    }
+  ],
+  "notes": [
+    "链上事实转述（已修复，计 note 非 issue）：序号 4 新内容以 e.remove()); + 注释收尾、漏写 else 块闭合右括号 }，致 hideChild 亏一个 }、整页 SyntaxError（EOF depth 1）——由 fix3 序号 1 补回，链尾该行（589 行）语法完整。",
+    "序号 1（删 724 行重复 const el）核查：diff 确认仅删一行、744 行保留唯一 const el——linkage 事故根因修复正确。",
+    "序号 2（逐档 try/catch）核查：与变更表一致；catch 出 res.push([sb,0])+__errors 记录，使「某档 0 节点/抛错」可同时触发断言 1（res.every 判假）与断言 4（__errors 增长），配合序号 5 判红词表，q 系逐档断言的可失败性闭环成立——band6 reviewer P1-2 认定的假绿路径中「同步抛错抹掉整段自检」一支被本轮以「空文本判红」+「逐档 catch」双保险封堵。",
+    "序号 3/4（bandsvg 清理补全）语义核查（含 fix3 修复后终态）：hideChild flat 分支（589）、drawOldWheel（655）均已清理；连同既有 buildCSS（391）/buildFlat（487）/renderChildCSS（422）/renderChildFlat（530）/band 处理器（688），bandsvg 残留路径在链尾已全数封堵——band6 P2-3 关闭。flatsvg 侧的 q3 done() 鬼影属 linkage 轮缺陷（见 linkage 报告 P1-2），不在本轮清单授权范围。",
+    "执行书符合度：diff 四处 hunk 与变更表序号 1-4 逐一对应，_verify.mjs 单处对应序号 5；q 系渲染逻辑未动，与「影响面：渲染逻辑不动」自声明一致，无执行书外改动。",
+    "分级合规（tier M）：两文件均为既有文件修改、单项目内自检工具与原型健壮性调整，符合 M 判据；review-lint 无 fileset 外语义违规（未跟踪工件误计同 linkage 轮）。"
+  ],
+  "summary": {
+    "p0": 0,
+    "p1": 0,
+    "p2": 2,
+    "checked": [
+      "AC1 变更表编译+应用（5 patches、expect_after 三子串「渲染抛错」「修 P2-3」「不达标」）：通过——快照 diff 逐条对应，三子串链尾在位（735/589/655/_verify.mjs:77）",
+      "AC2 _verify 判绿：通过——链尾本机复跑 16 行全绿 exit 0（fix1 自身曾致 SyntaxError，由 fix3 修复后达成，见 notes）",
+      "删重复 const el 恢复脚本可运行：通过（该轮引入的漏括号另计 note，由 fix3 闭环）",
+      "逐档 catch 使某档出 0 节点或抛错可报红：通过——[sb,0] 触发断言 1、__errors 触发断言 4，双路径可红",
+      "_verify 判红词表闭环：部分通过——❌/不达标/空文本三支补全；缺 selfcheck 元素的哨兵文本仍判绿，记 P2-2",
+      "bandsvg 清理无残留路径：通过（fix3 补括号后终态）——hideChild-flat/drawOldWheel/两 build/两 render/换档处理器七处清理点在位",
+      "执行书符合度：通过——无执行书外改动",
+      "分级合规（tier M）：通过"
+    ]
+  }
+}

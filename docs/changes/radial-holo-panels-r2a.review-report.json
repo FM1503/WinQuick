@@ -1,0 +1,79 @@
+{
+  "verdict": "pass-with-issues",
+  "issues": [
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.Core/Radial/PanelStackLayout.cs",
+      "line": 54,
+      "dim": "符合度",
+      "desc": "新发现残留（不在三轮已定责清单内）：QuickRowQuad 行带内缩取 (0.02, 0.98)，但原型 buildFlat 快捷盘行带实测为 0.03..0.97（preview/holo-panels-preview.html:524 rowBandQuad(qq,...,0.03,0.97)）。头注承诺「几何数值逐项对照原型 buildFlat/renderChildFlat」在快捷盘内缩一项上不成立；行带宽约每侧 +1.9px（0.01×190×投影系数≈1）。命中与产品渲染同源（内部自洽），仅与原型观感微漂，且无任何测试钉 x0/x1 参数（见 fix2 报告测试维度），故记 P2。主盘 0.02/0.98（L52）与子盘双列 0.5±0.02、单列 0.03/0.97（L63/L65）均与原型逐式一致，唯快捷盘此项漂。",
+      "suggestion": "二选一：改 QuickRowQuad 为 RowQuad(i, 0.03, 0.97) 对齐原型；或在变更单/注释登记「快捷盘内缩取主盘同值 0.02/0.98」为有意偏差并请决策层确认。R2b 接线时补一条行带内缩数值断言防漂。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.Core/Radial/PanelStackLayout.cs",
+      "line": 81,
+      "dim": "安全性能",
+      "desc": "PanelStackHit.Resolve 逐行 HitPoly，每次迭代 plan.*RowQuad(i) 内 Outline() 都重算一遍面板四顶点并新建数组：最坏 13+4+8≈25 行 ≈ 50 个 Vec2[4]/帧（鼠标移动每次命中解析都发生）。纯函数层无正确性问题（brief 约定 R2b 前记录即可），但 R2b 若每帧多次调用需缓存。通过。",
+      "suggestion": "R2b 接线时在 PanelStackPlan 上惰性缓存 Outline() 结果（record 内 Lazy 或 App 侧 plan 生成时预计算行带数组表）；或 Resolve 入口一次取三面 Outline 传参。本轮不强制。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.Core/Radial/PanelStackLayout.cs",
+      "line": 142,
+      "dim": "缺陷",
+      "desc": "Builder 对 mainCount=0 与 MainRow 越界无校验：mainCount=0 时 main.Height=44，child.MainRow≥0 的 t 通常 >1，rowY 沿 TR..BR 直线外插（数值仍有限，随后 ClampPanelCenterY 兜回区内，无崩溃/无 NaN）；MainRow≥main.Rows 同理外插。快捷盘 qx 与主盘条数无关（=82 恒成立），子盘 z=55 与快捷盘 z=0 在 HitPoly 重叠窗口的优先级由面序（Child→Quick→Main）而非 z 决定——与原型 DOM 后画者先收事件的层序一致，语义自洽，但该契约的成立前提是 R2b 渲染按同序绘制（测试6 已钉命中侧，渲染侧归 R2b）。属边界健壮性，非当前缺陷。",
+      "suggestion": "R2b 接线的 Build 入口加断言/参数检查（mainCount≥1、0≤MainRow<Rows），或在 Build doc 明示「调用侧保证」；渲染层序契约在 PanelStackPlan 注释挂 R2b TODO。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.Core/Radial/PanelLayout3D.cs",
+      "line": 26,
+      "dim": "符合度",
+      "desc": "卫生行 3（近大远小注释）新内容以单元格首格起头，转录丢失原行 4 空格缩进，落盘后 26 行与 76 行（卫生行 2，坑表注释）两条 /// 注释顶格，与块内其余注释行（缩进 4）不齐（快照 diff 实证：-    /// ... → +/// ...）。同理卫生行 3 的续行（27 行）保留了 4 空格——仅首行漂。无功能影响；Core 未开 GenerateDocumentationFile，无 CS1570 风险（Release build 0 警告实证）。同形态问题在 linkage-fix5 审查已留档（表格单元格首格行缩进转录限制），本轮再现说明编译侧未修。",
+      "suggestion": "把 26/76 两行补回 4 空格缩进（一行改动）；根治归工具侧：变更表新内容对块内行以 <NL>起头保缩进，或 compile-change 增加缩进列。"
+    },
+    {
+      "severity": "P2",
+      "file": "src/WinQuick.Core/Radial/PanelStackLayout.cs",
+      "line": 153,
+      "dim": "缺陷",
+      "desc": "NEWFILE 正文末行 `}` 后无换行符（xxd 实证文件末字节=0x7d），与仓库多数源文件 EOF 风格不一致；系变更表单元格内容以 `}` 直接收尾所致。无功能影响。",
+      "suggestion": "文件末尾补一个换行；后续 NEWFILE 单元格统一以 <NL> 收尾。"
+    },
+    {
+      "severity": "P2",
+      "file": "docs/tasks/radial-holo-panels-r2a.md",
+      "line": 11,
+      "dim": "符合度",
+      "desc": "流程面（worker 已报，此处核残留）：r2a 任务书验收表只有 AC1-AC4，无「落盘自校验/行数一致性」类 AC0 项，与流程第 0.5 步四项口径不一——序号 7 转录漏行当轮只能靠 expect_after 事后拦截，验收计划本身不设防。残留状态：后续 fix1/fix2 任务书已各自补了 AC0 行（但 fix2 仍有双口径，见 fix2 报告），r2a 历史文档未回填。",
+      "suggestion": "流程规则侧解决：任务书模板把第 0.5 步四项判据直接列成 AC0 行（命令+预期逐字给出），消除任务书与流程步骤的两套口径。"
+    }
+  ],
+  "notes": [
+    "取材方式：链 diff 按授权解码快照至 %TEMP%（工作区外）比对——r2a before=snap(r2a)、after=当前（卫生三文件 fix1/fix2 未再触碰）+ PanelStackLayout.cs 终态=snap(fix2)（=r2a 终态）。全部补丁正文经 base64 逐字节回验：序号 1-6 与落盘文件逐字一致（序号 2 目标行因序号 3 在其前插一行而现居 76 行，属顺序应用正常位移，非缺陷）。fix1/fix2 快照链实证本轮 changed-files 之外零改动。",
+    "四维①符合度（六行卫生逐项在位）：1 测试双空行净删✓（diff @@-108 三连行→两连行）；2 PanelLayout3D L75→76 坑表注释替换✓（缩进 P2）；3 L26 奇点域注释替换✓（缩进 P2）；4 spec 51 行 \\`RingForm\\` 反引号残留修复✓；5 spec 50 行偏差登记插入✓（RadialWindow↔RadialRingVisual 耦合 132 处口径与 spec §2-2 文本一致）；6 PanelStackLayout.cs 新建✓。序号 7 漏行与 expect_after 第 2 串笔误属已定责留档，fix1/fix2 已闭环，不重复计数。EdgeGap=23 与朴素行心式两处原型不符亦已定责（fix2 修正终验通过：qx=355−255−18=82 与原型 QUICK_X=82 逐字节级吻合）。",
+    "四维②缺陷：qx 公式→82 ✓（原型 387 行代码值，注释 172/留 23px 系过时手记，fix2 根因二定案无误）。逐式对照原型另发现快捷盘内缩 0.02/0.98 vs 原型 0.03/0.97（新 P2）；子盘双列列序 col=floor(i/Rows)、row=i%Rows 与原型 renderChildFlat 逐式一致，i/Rows 为 int 除法=floor ✓；count<7 时 ColsOf=1 走单列 0.03/0.97 路径，无除零/无空列 ✓；PanelSpec.Height 含 BottomPad 的 t 换算与原型 (HEAD+i·RH)/mH（mH 同含 +14）完全同构 ✓；行带内命中层序 Child→Quick→Main 与原型后画先收 DOM 序一致 ✓。HEAD=30/RH=34/CW=300/CRH=30/MW=320/CAMF=900/z=55/tilt 14/-16（state.tiltC=16 取反）/AreaPad=10/childGap 无标示档=40 全部对上原型默认值。",
+    "四维③安全性能：纯数据+纯函数层，无 IPC/注册表/文件 IO 表面，无注入面；性能项（命中逐行重算 Outline）记 P2 归 R2b。通过。",
+    "分级合规（tier M）通过：r2a 5 文件（2 新建）均在单项目 Core/tests/docs 内，无 UI 文件（preview 未触碰）、无接口/依赖/配置变更，未越 M 判据；changed-files 与实际改动集合一致。",
+    "执行书符合度通过：以变更表为清单逐条比对，6 条全部来自表内、无 worker 私自发挥、无顺手重构、无 exempt 标记。App 代码零改动声明经快照链证实。",
+    "复核实测：dotnet build Core Release 0 警告 0 错误；PanelStackLayoutTests 7/7、PanelLayout3DTests 13/13（终态，fix2 后）；与三轮 test-report 记载一致。"
+  ],
+  "summary": {
+    "p0": 0,
+    "p1": 0,
+    "p2": 6,
+    "checked": [
+      "AC1 变更表编译+应用（预期 7 patches）：当时未达——落盘单仅 6 行（序号 7 转录漏行，已定责，fix1 补交闭环）；6 行本体逐字节在位，expect_after 笔误中断零破坏",
+      "AC2 Core 编译 0 警告 0 错误：通过（本审复跑）",
+      "AC3 PanelStack 7 案全绿：当时缺失（文件未落盘）→ 终态通过（本审复跑 7/7）",
+      "AC4 PanelLayout3D 13 案回归锁不受卫生影响：通过（本审复跑 13/13）",
+      "卫生六行逐项在位（偏差登记/反引号/P3D 两注释/测试空行净删/新源文件）：通过——两处注释缩进损失记 P2",
+      "几何数值对照原型（mH=316/子盘 254/705/快捷盘 qx=82/夹取/双列列序/层序）：基本通过——快捷盘内缩 0.02/0.98 vs 原型 0.03/0.97 为新发现残留（P2）；EdgeGap/行心两处已定责项在 fix2 真正修好且无残留",
+      "影响面「现有 App 代码零改动」：通过（快照链证实）",
+      "分级合规（tier M）：通过",
+      "执行书符合度：通过——无表外改动",
+      "流程面 AC0/第0.5步双口径：worker 已报，残留=任务书模板未统一（P2），后续轮已补 AC0 行"
+    ]
+  }
+}

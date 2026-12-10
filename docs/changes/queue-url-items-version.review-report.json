@@ -1,0 +1,45 @@
+{
+  "slug": "queue-url-items-version",
+  "tier": "S",
+  "dimensions": {
+    "compliance": {
+      "result": "pass",
+      "details": [
+        "diff 与变更表逐字符一致：git diff HEAD 仅含一个 hunk（@@ -10,7 +10,7 @@），删除行位于第 13 行，即 src/WinQuick.App/WinQuick.App.csproj:13 `<Version>1.3.1</Version>` → `<Version>1.4.0</Version>`，与变更表（行号 13、锚点 1.3.1、新内容 `<NL>    <Version>1.4.0</Version>` 含 4 空格缩进）完全吻合。",
+        "expect_after 满足：src/WinQuick.App/WinQuick.App.csproj 现包含子串 `<Version>1.4.0</Version>`（diff 新增行即该串）。",
+        "tier S 合规：本次 diff 仅 1 个文件（csproj）、1 行改动（+1/-1，<30）、无新建代码文件、非 UI/LVGL 文件、无接口/依赖/配置变更，changed-files 声明与实际 diff 一致。",
+        "工作区其余未提交改动（HoloPanelView.cs、SystemLocationPicker.xaml(.cs)、MenuAction.cs、docs/tasks/* 等）不在本次 diff 范围，按委派界定为非本次范围，未计入。"
+      ]
+    },
+    "defects": {
+      "result": "pass",
+      "details": [
+        "版本语义正确：1.3.1 → 1.4.0 升 minor，与仓库先例 radial-holo-panels-version.md（1.2.0 → 1.3.0，新能力升 minor）同构；本版对应 PMX #8 新能力，工作区确有新增 UrlEntryWindow.xaml/.cs、src/WinQuick.Core/Config/UrlEntry.cs、tests/WinQuick.Core.Tests/UrlEntryTests.cs 佐证，新功能升 minor 成立。",
+        "semver2 三段约束未被破坏：csproj L11 既有注释「Velopack 要求 semver2 三段版本（不支持 1.0.0.0 四段），assembly 版本随之走」原样保留，新值 1.4.0 为合规三段；hunk 内其余行（AssemblyName L10、StartupObject L15、ApplicationManifest L16）未被触碰，无波及。"
+      ]
+    },
+    "security_performance": {
+      "result": "pass",
+      "details": [
+        "纯版本字符串变更，无运行时代码路径改动；影响面仅 Velopack 更新索引与「关于」页显示，与变更单叙述一致，无安全面变化。"
+      ]
+    },
+    "test_quality": {
+      "result": "pass",
+      "details": [
+        "tier S 版本号变更无可自动化断言项，验证命令（compile-change 校验 + dotnet build）为流程既定；静态核对 expect_after 子串命中，无需复跑。"
+      ]
+    }
+  },
+  "issues": [],
+  "verdict": "pass",
+  "summary": {
+    "p0": 0,
+    "p1": 0,
+    "p2": 0,
+    "toolCalls": 5,
+    "coverage": "已审范围：git diff HEAD 中 src/WinQuick.App/WinQuick.App.csproj 的全部改动（唯一 hunk，L13 版本号 1.3.1→1.4.0）及 hunk 上下文（L10-L16）；对照变更单 queue-url-items-version.md 的变更表与 expect_after、先例 radial-holo-panels-version.md 的升 minor 惯例。未细看：工作区其他未提交文件（非本次 diff 范围）。",
+    "unverified": [],
+    "outOfScope": []
+  }
+}

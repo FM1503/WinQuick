@@ -79,15 +79,18 @@
                         Click="OnCancelClick" />
             </Grid>
 
-            <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,2"
+            <TextBlock x:Name="HintText" Style="{StaticResource Hint}" Margin="0,8,0,2"
                        Text="点一处轮盘菜单或系统位置，或浏览文件、文件夹。" />
 
-            <!-- 两个「浏览…」并排：系统位置列表只覆盖已知位置，任意文件夹得单独给个入口。 -->
+            <!-- 「浏览…」并排：系统位置列表只覆盖已知位置，任意文件夹得单独给个入口；
+                 「网页链接…」只在队列语境可见（由代码按 _queueMode 切换）。 -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                 <Button Style="{StaticResource FlatButton}"
                         Content="浏览文件…" Click="OnBrowseClick" />
                 <Button Style="{StaticResource FlatButton}" Margin="4,0,0,0"
                         Content="浏览文件夹…" Click="OnBrowseFolderClick" />
+                <Button x:Name="UrlButton" Style="{StaticResource FlatButton}" Margin="4,0,0,0"
+                        Content="网页链接…" Click="OnAddUrlClick" />
             </StackPanel>
 
             <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="320" Margin="0,8,0,0">

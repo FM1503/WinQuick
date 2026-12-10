@@ -30,6 +30,10 @@ public sealed record MenuAction
     public static MenuAction Open(string target) =>
         new() { Type = "open", Target = target };
 
+    /// <summary>构造一个用默认浏览器打开网址的动作（入队前应先经 UrlEntry.TryNormalize 规范化）。</summary>
+    public static MenuAction Url(string target) =>
+        new() { Type = "url", Target = target };
+
     /// <summary>
     /// 构造一个打开**系统位置**的动作（回收站、控制面板、网络…这类虚拟文件夹）。
     ///

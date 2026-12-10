@@ -30,5 +30,5 @@ changed-files: src/WinQuick.App/WinQuick.App.csproj
 ## 验证
 
 ```bash
-node "C:/Users/22572/.zcode/cli/plugins/cache/dev-sop/dev-sop/1.14.0/scripts/compile-change.mjs" docs/changes/fix-update-autocheck-persistence-version.md | python - ; dotnet build src/WinQuick.App/WinQuick.App.csproj -c Release --nologo
+node "C:/Users/22572/.zcode/cli/plugins/cache/dev-sop/dev-sop/1.14.0/scripts/compile-change.mjs" docs/changes/fix-update-autocheck-persistence-version.md | python - ; dotnet build src/WinQuick.App/WinQuick.App.csproj -c Release --nologo && echo BUILD-OK
 ```

@@ -81,6 +81,11 @@ public partial class SystemLocationPicker : Window
 
         BuildList();
 
+        // 「网页链接…」只出现在队列语境：任务书（PMX #8）的口径是启动队列；
+        // 菜单「＋」是启动器语境，先不放（执行侧 url 类型本就通吃，菜单侧要开只需去掉这行可见性判断）。
+        UrlButton.Visibility = _queueMode ? Visibility.Visible : Visibility.Collapsed;
+        if (_queueMode) HintText.Text = "点一处轮盘菜单或系统位置，浏览文件、文件夹，或添加网页链接。";
+
         // Esc / 点外部关闭：与其它面板一致（Esc 是第一反应）。
         PreviewKeyDown += (_, e) =>
         {
@@ -378,6 +383,27 @@ public partial class SystemLocationPicker : Window
     }
 
     private void OnCancelClick(object sender, RoutedEventArgs e) => Close();
+
+    /// <summary>
+    /// 「网页链接…」：单输入微对话框；确定后按既有 Choose 通路入队（类型 url，执行侧现成）。
+    ///
+    /// 模态深度计数与文件对话框同一套：对话框期间覆盖层不能因失焦被收起
+    /// （Choose 的注释解释过这对钩子的计数纪律——这里在 ShowDialog 前后各调一次）。
+    /// </summary>
+    private void OnAddUrlClick(object sender, RoutedEventArgs e)
+    {
+        _modalOpening?.Invoke();
+        try
+        {
+            var dialog = new UrlEntryWindow { Owner = this };
+            if (dialog.ShowDialog() == true && dialog.NormalizedUrl is { } url)
+                Choose(UrlEntry.LabelFrom(url), MenuAction.Url(url));
+        }
+        finally
+        {
+            _modalClosed?.Invoke();
+        }
+    }
 
     internal nint HandleValue => new WindowInteropHelper(this).Handle;
 }

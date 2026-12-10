@@ -1,6 +1,6 @@
 ---
 slug: fix-update-autocheck-persistence
-tier: S
+tier: M
 status: approved
 date: 2026-12-10
 code-files: src/WinQuick.App/Hosting/ResidentHost.cs, src/WinQuick.App/Radial/SettingsPanel.xaml.cs, src/WinQuick.App/Config/ConfigStore.cs, src/WinQuick.App/Hosting/OverlayController.cs
@@ -99,10 +99,16 @@ review: quick
 3. 取消勾选「文件右键菜单」→ 保存任意其它设置 → 重启 → 仍未勾选（原为硬编码 true 必然复活）；
 4. 手改 config.json 的 `updates.autoCheck` → 重开设置面板 → 面板勾选态与文件一致。
 
+## 分级说明（tier M）
+
+本单净变更约 79 行（4 个源文件 +73/-6 与测试 +25）、跨 5 个文件的状态流修复，
+超出 S 级 30 行上限，故定级 M。审查走用户实测验收（见 accept 标记：
+docs/changes/fix-update-autocheck-persistence-accept.md）。
+
 ## 验证
 
 - `dotnet build src/WinQuick.App/WinQuick.App.csproj -c Release --nologo`：0 error；
-- `dotnet test tests/WinQuick.Core.Tests/WinQuick.Core.Tests.csproj --filter "FullyQualifiedName~UpdateConfigTests|FullyQualifiedName~ConfigTests"`：
+- `dotnet test tests/WinQuick.Core.Tests/WinQuick.Core.Tests.csproj --filter "FullyQualifiedName~UpdateConfigTests|FullyQualifiedName~ConfigTests" --nologo && echo TESTS-OK`：
   - 新增：`shellMenu_关闭态_渲染解析往返保持`、`trimMemoryWhenIdle_关闭态_渲染解析往返保持`、
     `trimMemoryWhenIdle_默认渲染往返为开`；其余原有用例全绿。
 - 缺陷 #1 / #2 属状态流，走不了纯函数单测，由用户按上面四条验收项实测。

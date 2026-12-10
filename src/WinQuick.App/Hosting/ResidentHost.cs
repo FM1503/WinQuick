@@ -101,7 +101,7 @@ public sealed class ResidentHost : IDisposable
         _overlay.AddGroupRequested += OnAddGroupRequested;
         _overlay.ReorderRequested += OnReorderRequested;
         _overlay.ExitRequested += (_, _) => Application.Current.Shutdown(0);
-        _overlay.SettingsChanged += (_, config) => OnSettingsChanged(config);
+        _overlay.SettingsMutated += (_, mutation) => OnSettingsMutated(mutation);
         _overlay.SkinChanged += (_, e) => OnSkinChanged(e.SkinId, e.Form);
         _overlay.SetHotkeyProbe(spec => _hotkeys.ProbeTemporarily(spec));
         _overlay.SetSettingsSource(_config.Config);
@@ -138,6 +138,13 @@ public sealed class ResidentHost : IDisposable
             },
             () =>
             {
+                // 更新重启前必须**同步冲刷**待落盘的改动：Velopack 的 ApplyUpdatesAndRestart
+                // 会直接结束本进程去安装，WPF 的 OnExit（Dispose 里那次 PersistSettings）根本不会跑。
+                // 不在这里冲刷，去抖窗内最后 500ms 的设置（典型就是「勾上自动检查更新 → 立即更新」）
+                // 会随旧进程一起消失 —— 升级重启后又回到未勾选，用户看到的正是「更新后勾选丢了」。
+                _saveDebounce?.Stop();
+                PersistSettings();
+
                 if (_updater.CachedTarget is { } target) _updater.ApplyAndRestart(target);
             });
 
@@ -776,13 +783,20 @@ public sealed class ResidentHost : IDisposable
     /// <summary>
     /// 设置面板里的改动。先**立刻应用**外观（这是"改动即预览"的关键），
     /// 再**去抖写盘** —— 拖一次滑块会触发很多次改动，逐个写盘既无必要也伤磁盘。
+    ///
+    /// 排进队列的是**变更**而不是快照：落盘时基底取磁盘最新值（<see cref="ConfigStore.UpdateConfig"/>），
+    /// 所以面板打开期间换肤、托盘改自启、手改 config.json 动过的键都不会被这里覆写回去。
+    ///
+    /// 预览用的 <see cref="_live"/> 是「磁盘值 + 已排队变更」的叠加态，不写盘；
+    /// 落盘成功后清空，下一次预览重新从磁盘最新值长出来。
     /// </summary>
-    private void OnSettingsChanged(AppConfig config)
+    private void OnSettingsMutated(Func<AppConfig, AppConfig> mutation)
     {
-        _overlay.SetSettingsSource(config);
-        _overlay.ApplyRuntimeStyle(config);
+        _live = mutation(_live ?? _config.Config);
+        _overlay.SetSettingsSource(_live);
+        _overlay.ApplyRuntimeStyle(_live);
 
-        _pendingSettings = config;
+        _pendingMutations.Add(mutation);
         _saveDebounce.Stop();
         _saveDebounce.Start();
     }
@@ -804,17 +818,15 @@ public sealed class ResidentHost : IDisposable
         // TokenStore.Current，而轮盘把令牌缓存在自己身上，所以必须显式重建。
         _overlay.RebuildForAppearance(form);
 
-        // 基底必须优先取 _pendingSettings，而不是直接用 _config.Config：
-        // 设置面板的改动先落到 _pendingSettings，要等 500ms 去抖才写盘并刷新 _config.Config；
-        // 若这里拿 _config.Config 当基底，去抖窗内的勾选改动会被这份换肤快照静默覆盖
-        // （updates.autoCheck 被写回旧值，面板却仍显示已勾 —— 重启才穿帮）。PMX #9 的根因。
-        var basis = _pendingSettings ?? _config.Config;
-        _pendingSettings = basis with
+        // 落盘与设置面板走**同一条队列**：外观的两键作为一条 mutation 入队即可。
+        // 以前这里是「以 _pendingSettings 或 _config.Config 为基底拼一份快照」——
+        // 正是整份快照写回的残留形态：基底一旦拿错（去抖窗内 _pendingSettings 还不是最新），
+        // 窗口里的勾选就被这份换肤快照静默覆盖（PMX #9 的根因）。
+        // 现在基底由落盘处统一取磁盘最新值，这里不再需要关心谁先谁后。
+        OnSettingsMutated(c => c with
         {
-            Appearance = basis.Appearance with { Skin = skinId, Form = RingForms.IdOf(form) },
-        };
-        _saveDebounce.Stop();
-        _saveDebounce.Start();
+            Appearance = c.Appearance with { Skin = skinId, Form = RingForms.IdOf(form) },
+        });
 
         if (problem is not null)
             CrashLog.Write("皮肤回退", new InvalidOperationException(problem));
@@ -837,7 +849,17 @@ public sealed class ResidentHost : IDisposable
         _overlay.RebuildForAppearance(RingForms.Parse(appearance.Form));
     }
 
-    private AppConfig? _pendingSettings;
+    /// <summary>
+    /// 待落盘的按键变更（按提交顺序）。存变更而不是快照，落盘时基底取磁盘最新值 ——
+    /// 队列里的每一项只负责它自己的键，谁也无权替别的键做主。
+    /// </summary>
+    private readonly List<Func<AppConfig, AppConfig>> _pendingMutations = [];
+
+    /// <summary>
+    /// 未落盘变更叠加出的最新预览态（null = 没有未落盘的改动）。
+    /// 只用于即时预览（设置面板基底、轮盘的运行期样式），不参与落盘。
+    /// </summary>
+    private AppConfig? _live;
 
     /// <summary>
     /// 设置面板里改了菜单：写回 menus.json。
@@ -855,16 +877,28 @@ public sealed class ResidentHost : IDisposable
         _menu = menu;
     }
 
+    /// <summary>
+    /// 把排队的变更落到 config.json。
+    ///
+    /// 三条刻意的地方：
+    /// 1. **基底取磁盘最新值**（UpdateConfig 内部做的事），不用 _config.Config ——
+    ///    内存永远滞后一拍，整份快照写回丢键的根源就是拿滞后值当基底。
+    /// 2. 开机自启仍由**注册表**当事实来源（托盘菜单与设置面板的开关都直写注册表），
+    ///    配置里的 autoStart 只是首启种子。各 handler 只提交自己被点的那一下，
+    ///    所以这里也不需要再替任何键做主 —— 这正是按键写入带来的好处。
+    /// 3. 失败用托盘气泡报原因：校验失败的呈报已从面板挪到这里（面板只负责「提交换取」）。
+    /// </summary>
     private void PersistSettings()
     {
-        if (_pendingSettings is not { } config) return;
-        _pendingSettings = null;
+        if (_pendingMutations.Count == 0) return;
 
-        // 这里刻意**不**写开机自启：注册表是事实来源（托盘菜单与设置面板的开关
-        // 都直写注册表），配置里的 autoStart 只是首启种子。若在这里按配置回写，
-        // 换肤（OnSkinChanged 以旧配置为基底构造快照）会把用户在托盘勾的自启
-        // 静默删掉，而托盘菜单的勾选状态只在构造时读一次，界面上仍显示已勾选。
-        if (!_config.SaveConfig(config, out var error))
+        // 先取一份本地的再清空：UpdateConfig → Reload 会同步触发 Changed，
+        // 若此时队列还留着旧项，宿主自己的重入路径会再写一遍。
+        var mutations = _pendingMutations.ToArray();
+        _pendingMutations.Clear();
+        _live = null;
+
+        if (!_config.UpdateConfig(mutations, out var error))
         {
             _tray.ShowBalloon("WinQuick 无法保存设置", error ?? "未知原因");
         }

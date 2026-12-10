@@ -576,7 +576,90 @@ public sealed class ConfigStore : IDisposable
         }
     }
 
-    /// <summary>把配置写回文件。设置界面保存时调用。</summary>
+    /// <summary>
+    /// 把一串按键变更叠加到一份配置上，产出重写全文与校验结果（纯函数，单测落点）。
+    ///
+    /// 刻意不碰文件系统：这里回答的是「叠加后是什么」与「这份结果合不合法」，
+    /// 而「拿哪份当基底、写到哪个文件」是调用方的事。分开之后这条规则才能在单测里
+    /// 用几行断言锁住 —— 整份快照写回那套机制恰恰因为**没有可以断言的落点**，
+    /// 才让「没打算改的键被覆写」藏了两轮（PMX #9）。
+    ///
+    /// 校验放在**叠加之后整体**做，而不是逐条：一条变更单独看合法、与另一条合起来
+    /// 才越界（比如展开延迟与收起延迟必须保持先后）的情况只在这里才看得见。
+    /// 失败时整体拒绝 —— 拒绝比只写一半更好，半份写入会让文件与内存各说各话。
+    /// </summary>
+    public static (string? NextJson, string? Error, AppConfig? Next) ApplyMutations(
+        AppConfig basis, IReadOnlyList<Func<AppConfig, AppConfig>> mutations)
+    {
+        var next = basis;
+        foreach (var mutation in mutations) next = mutation(next);
+
+        var problems = next.Validate();
+        if (problems.Count > 0) return (null, problems[0], null);
+
+        return (RenderConfig(next), null, next);
+    }
+
+    /// <summary>
+    /// 按键更新 config.json：基底取**磁盘最新值**（而不是内存缓存——文件可能刚被别的进程
+    /// 或手改动过，内存永远滞后一拍，这正是整份快照写回丢键的根源）。这是设置类改动的
+    /// 唯一写入口；一个操作只能动自己的键，谁也无权替别的键做主。
+    /// 磁盘解析失败时退回内存最后一份有效配置作基底：坏文件不该把用户的设置操作整个堵死。
+    /// </summary>
+    public bool UpdateConfig(IReadOnlyList<Func<AppConfig, AppConfig>> mutations, out string? error)
+    {
+        error = null;
+        try
+        {
+            // 基底只看文件。用 File.Exists 分开「不存在」与「存在但读不出来」两件事：
+            // 前者意味着首启种子该由 LoadOrCreateDefaults 负责（这里顺手以内存值为底补一份
+            // 完整文件即可）；后者才走下面的退回路径。
+            var basis = Config;
+            if (File.Exists(ConfigPath))
+            {
+                try
+                {
+                    basis = AppConfig.Parse(File.ReadAllText(ConfigPath));
+                }
+                catch (Exception ex)
+                {
+                    // 退回内存值继续写：这次写入本身会产出一份完整、合法的文件，
+                    // 等于顺手修好了坏文件。但仍记日志 —— 否则「用户的坏配置被改写」
+                    // 这件事在事后毫无痕迹可查。
+                    CrashLog.Write("配置基底读取失败，退回内存值", ex);
+                }
+            }
+
+            var (json, applyError, next) = ApplyMutations(basis, mutations);
+            if (json is null || next is null)
+            {
+                error = applyError;
+                return false;
+            }
+
+            System.IO.Directory.CreateDirectory(_directory);
+            File.WriteAllText(ConfigPath, json, Utf8NoBom);
+
+            // 与 SaveConfig 同一收尾口径：落盘后回读一次生效，内存与文件保持一致。
+            var result = Reload();
+            if (!result.AllOk) error = result.Summary;
+            return result.ConfigOk;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            CrashLog.Write("按键保存配置失败", ex);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 把配置整份写回文件。
+    ///
+    /// **设置链路不再走这里**（PMX #9 的架构结论）：整份快照写回意味着调用方持旧快照时
+    /// 会覆写用户没打算改的键，这正是 v1.3.1 → v1.4.0 两轮丢失勾选的机制。
+    /// 保留它只为两类不经过用户逐键操作的路径：首启种子与迁移。
+    /// </summary>
     public bool SaveConfig(AppConfig config, out string? error)
     {
         error = null;

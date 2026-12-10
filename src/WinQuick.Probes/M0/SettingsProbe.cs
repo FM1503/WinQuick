@@ -45,7 +45,7 @@ public static class SettingsProbe
                 panel = new SettingsPanel(
                     store.Config,
                     probeHotkey: spec => (HotkeySpec.TryParse(spec.ToString(), out _, out _), 0),
-                    applyConfig: _ => { });
+                    commit: _ => { });
 
                 ProbeOutput.Kv("构造成功（XAML 与令牌资源均可用）", "是");
                 results.Add(("XAML 与令牌加载", true, ""));
@@ -166,7 +166,11 @@ public static class SettingsProbe
             // ---- 改动即应用 ----
             ProbeOutput.Section("改动即应用的语义");
 
-            var applied = new List<AppConfig>();
+            // 面板提交的已是**按键变更**而不是整份快照（PMX #9 的架构改造），
+            // 所以这里把每条 mutation 依次叠加到各自那一份基线上 ——
+            // 这正是生产路径里 ConfigStore.UpdateConfig 做的事（基底取磁盘最新值）。
+            var committed = new List<Func<AppConfig, AppConfig>>();
+
             // _original 故意带着显式悬停延迟值：界面里那两个输入框已经删了，
             // 但老配置里的显式值必须**原样带过去** —— 打开一次设置面板不该清掉用户的既有配置。
             var withLegacyDelays = store.Config with
@@ -177,44 +181,50 @@ public static class SettingsProbe
                     HoverCloseDelayMs = 500,
                 },
             };
+            var folded = withLegacyDelays;
             panel = new SettingsPanel(withLegacyDelays, _ => (true, 0),
-                config => applied.Add(config));
+                mutation => { committed.Add(mutation); folded = mutation(folded); });
 
-            var baseline = applied.Count;
+            var baseline = committed.Count;
             panel.SetHotkeyForTest(new HotkeySpec(HotkeyModifiers.Alt, 0x20, "Space"));
             panel.SetDimOpacityForTest(0.6);
             panel.SetAccentForTest("FF8800");
             panel.InvokeApplyForTest();
 
-            ProbeOutput.Kv("应用次数", (applied.Count - baseline).ToString());
-            var last = applied.Count > 0 ? applied[^1] : null;
+            ProbeOutput.Kv("提交次数", (committed.Count - baseline).ToString());
+            var last = folded;
 
-            ProbeOutput.Kv("热键", last?.Hotkey ?? "(无)");
+            ProbeOutput.Kv("热键", last.Hotkey ?? "(无)");
             ProbeOutput.Kv("旧配置的悬停延迟（应原样保留）",
-                $"{last?.Behavior.HoverOpenDelayMs} / {last?.Behavior.HoverCloseDelayMs}");
-            ProbeOutput.Kv("遮罩不透明度", last?.Appearance.DimOpacity?.ToString() ?? "(空)");
-            ProbeOutput.Kv("高亮色（自动补 #）", last?.Appearance.AccentColor ?? "(空)");
+                $"{last.Behavior.HoverOpenDelayMs} / {last.Behavior.HoverCloseDelayMs}");
+            ProbeOutput.Kv("遮罩不透明度", last.Appearance.DimOpacity?.ToString() ?? "(空)");
+            // 高亮色只在**调色盘提交**时入配置（SetAccentForTest 只改面板状态，不提交）；
+            // 旧面板的整份组装会顺带把它写出来，按键写入下它必须等真正那次提交。
+            ProbeOutput.Kv("高亮色（尚未提交调色盘，应仍为空）", last.Appearance.AccentColor ?? "(空)");
 
-            var normalOk = last is not null
-                           && last.Hotkey == "Alt+Space"
+            var normalOk = last.Hotkey == "Alt+Space"
                            && last.Behavior.HoverOpenDelayMs == 300
                            && last.Behavior.HoverCloseDelayMs == 500
                            && Math.Abs((last.Appearance.DimOpacity ?? 0) - 0.6) < 0.001
-                           && last.Appearance.AccentColor == "#FF8800";
+                           && last.Appearance.AccentColor is null
+                           // 只断下限：SetDimOpacityForTest 程序化动滑块会走真实的 OnDimChanged
+                           // 即时提交（用户拖滑块同理），提交次数取决于拖了几次，不是稳定值；
+                           // 下限才是稳定断言，逐键正确性由上面的折叠值断言保证。
+                           && committed.Count - baseline >= 2;
 
-            results.Add(("正常改动组装正确（含旧延迟值不被冲掉）", normalOk, last?.Hotkey ?? ""));
+            results.Add(("逐键提交正确（热键+遮罩两键；旧延迟值不被冲掉）", normalOk, last.Hotkey ?? ""));
 
             // ---- 热键预设：走真实的 OnPresetChanged 路径 ---------------------
             ProbeOutput.Section("热键预设下拉");
-            var beforePreset = applied.Count;
+            var beforePreset = committed.Count;
             panel.SelectPresetForTest("Ctrl+Alt+Q");
-            var presetHotkey = applied.Count > beforePreset ? applied[^1].Hotkey : null;
+            var presetHotkey = committed.Count > beforePreset ? folded.Hotkey : null;
             ProbeOutput.Kv("选 Ctrl+Alt+Q 后应用的热键", presetHotkey ?? "(没有)");
             results.Add(("选中预设即填入并应用（探测通过时）",
                 presetHotkey == "Ctrl+Alt+Q", presetHotkey ?? "无"));
 
             panel.SelectPresetForTest("Ctrl+Shift+Z");
-            var userNamed = applied.Count > 0 ? applied[^1].Hotkey : null;
+            var userNamed = committed.Count > 0 ? folded.Hotkey : null;
             ProbeOutput.Kv("选用户点名的 Ctrl+Shift+Z 后应用的热键", userNamed ?? "(没有)");
             results.Add(("用户点名的 Ctrl+Shift+Z 在预设里且可选可应用",
                 userNamed == "Ctrl+Shift+Z", userNamed ?? "无"));
@@ -299,11 +309,12 @@ public static class SettingsProbe
             // 原来测的是文本框打字护栏；换调色盘后自由输入没了，
             // 对应的保证是「接缝/HSV 输入收到非法值时当前选择不变」。
             ProbeOutput.Section("不合格的色值进不来");
-            var accentBefore = panel.BuildConfigForTest()?.Appearance.AccentColor;
+            // 按键写入后没有「整份组装」可读了，这里直接读面板当前的选择（AccentForTest）。
+            var accentBefore = panel.AccentForTest;
             panel.SetAccentForTest("#00");               // 半截
-            var afterPartial = panel.BuildConfigForTest()?.Appearance.AccentColor;
+            var afterPartial = panel.AccentForTest;
             panel.SetAccentForTest("xyz");               // 明确不合法
-            var afterBad = panel.BuildConfigForTest()?.Appearance.AccentColor;
+            var afterBad = panel.AccentForTest;
 
             ProbeOutput.Kv("之前的选择", accentBefore ?? "(默认)");
             ProbeOutput.Kv("塞「#00」之后", afterPartial ?? "(默认)");
@@ -313,12 +324,14 @@ public static class SettingsProbe
                 $"{accentBefore} → {afterPartial} → {afterBad}"));
 
             // ---- 调色盘提交：最近使用会更新并进配置 ----
+            // 最近使用读的是面板自己的状态（它每条提交都随 mutation 一起交出去）；
+            // 折叠后的配置里那份会缺「首次提交」—— 折叠基线是开场那一份，不含面板后来的状态。
             ProbeOutput.Section("调色盘提交与最近使用");
             panel.CommitAccentForTest("#123456");
-            var recent1 = panel.BuildConfigForTest()?.Appearance.RecentAccentColors.ToList() ?? [];
+            var recent1 = panel.RecentAccentColorsForTest.ToList();
             panel.CommitAccentForTest("#654321");
             panel.CommitAccentForTest("#123456");        // 再选一次：去重并顶到最前
-            var recent3 = panel.BuildConfigForTest()?.Appearance.RecentAccentColors.ToList() ?? [];
+            var recent3 = panel.RecentAccentColorsForTest.ToList();
 
             ProbeOutput.Kv("第一次提交后", string.Join(",", recent1));
             ProbeOutput.Kv("三次提交后", string.Join(",", recent3));
@@ -331,21 +344,22 @@ public static class SettingsProbe
 
             // ---- 留空 = 沿用设计基线 ----
             ProbeOutput.Section("留空表示沿用设计基线");
+            accentBefore = panel.AccentForTest;          // 本节唯一合法的「原值」来源：最近一次提交后的值
             panel.SetDimOpacityForTest(0.4);             // 等于默认值
             panel.SetAccentForTest("");
             panel.InvokeApplyForTest();
 
-            var baselineConfig = applied.Count > 0 ? applied[^1] : null;
-            // 用模式匹配而不是 ?. 一次、下一行又直接取成员 —— 后者正是可空分析的经典漏网点。
-            var behavior = baselineConfig?.Behavior;
+            var baselineConfig = folded;
             // 悬停延迟的「留空写回 null」已经不适用：界面删了，值从 _original 原样带过去
             //（上面那节核对的就是它），不会因为清空输入框而落成 null。
-            ProbeOutput.Kv("遮罩等于默认时写回 null", baselineConfig?.Appearance.DimOpacity is null ? "是" : "否");
-            ProbeOutput.Kv("高亮色留空写回 null", baselineConfig?.Appearance.AccentColor is null ? "是" : "否");
+            ProbeOutput.Kv("遮罩等于默认时写回 null", baselineConfig.Appearance.DimOpacity is null ? "是" : "否");
+            // 高亮色**不会**因为「什么都没改」而变：按键写入下它只由调色盘提交变更，
+            // 本节没有提交它（上一节已提交过 #123456 与 #654321），所以必须原样等于最近一次提交后的值
+            // —— 拿开场的 withLegacyDelays 去比是错的，那份早于最近使用那几次提交。
+            ProbeOutput.Kv("高亮色（未提交调色盘，保持原值）", baselineConfig.Appearance.AccentColor ?? "(默认)");
 
-            var baselineOk = baselineConfig is not null
-                             && baselineConfig.Appearance.DimOpacity is null
-                             && baselineConfig.Appearance.AccentColor is null;
+            var baselineOk = baselineConfig.Appearance.DimOpacity is null
+                             && baselineConfig.Appearance.AccentColor == accentBefore;
 
             results.Add(("留空写回 null", baselineOk, ""));
             ProbeOutput.Line();

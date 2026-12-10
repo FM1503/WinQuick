@@ -1,0 +1,17 @@
+{
+  "verdict": "pass",
+  "issues": [],
+  "summary": {
+    "p0": 0,
+    "p1": 0,
+    "p2": 0,
+    "toolCalls": 13,
+    "coverage": "七个文件的 diff（约 829 diff 行）已逐行审完；另定向核实了 ResidentHost 的去抖定时器/Dispose/更新重启回调的线程与重入链路、ConfigStore.SaveConfig 与 UpdateConfig 的写入与收尾口径、SettingsPanel 更新按钮到重启 lambda 的调用链、SetSettingsSource（只更新打开基底，不触碰已开面板）。备注：SettingsPanel.CommitAll 与 LoadFrom(notify:true) 已无调用方，成为死代码（其注释仍称用于恢复默认路径，实际恢复默认走 _commit(_ => new AppConfig())）—— 无行为影响，不计问题。",
+    "unverified": [
+      "AppConfig.Validate() 是否确有「收起延迟必须慢于展开延迟」规则未读源码核对（单测 按键写入_非法合并整体拒绝 依赖它，以 test-report 为准）"
+    ],
+    "outOfScope": [
+      "PersistSettings 落盘失败（IO 错误等）时不把已取走的 mutations 回灌队列，排队改动丢弃、面板页脚仍显示已保存 —— 旧代码（清 _pendingSettings 后 SaveConfig）同语义，非本次引入"
+    ]
+  }
+}

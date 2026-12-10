@@ -1,0 +1,41 @@
+{
+  "slug": "perkey-config-write-version",
+  "tier": "S",
+  "dimensions": {
+    "compliance": {
+      "result": "pass",
+      "details": [
+        "变更表与实际 diff 逐字符一致：唯一 hunk 位于 src/WinQuick.App/WinQuick.App.csproj L13，锚点 1.4.0，`-    <Version>1.4.0</Version>` → `+    <Version>1.4.1</Version>`，旧行数 1、新内容含 4 空格缩进均吻合；现场 grep 确认工作区 L13 即 `<Version>1.4.1</Version>`。",
+        "expect_after 满足：csproj 当前内容包含 `<Version>1.4.1</Version>`（工作区未提交状态，grep -n 证实）。",
+        "diff 范围与 changed-files 严格一致：仅 1 个文件、1 个 hunk、净变更 +1/-1 行，无执行书外改动、无新建文件。",
+        "tier S 合规：1 个非 UI/LVGL 配置文件、无新建代码文件、净变更 1 行，远低于判据上限。",
+        "变更单引用件齐全：docs/changes/perkey-config-write-version.rollback.json 与 docs/changes/perkey-config-write.md（slug 匹配、tier L）均存在；frontmatter slug/status/date 与文件名及当日一致。"
+      ]
+    },
+    "defects": {
+      "result": "pass",
+      "details": [
+        "semver2 三段约束未破坏：`1.4.1` 为标准三段 semver，无第四段、无前导零、无非法字符，满足 csproj L12 注释所述 Velopack 三段要求（不支持 1.0.0.0 四段）。",
+        "版本单调递增：1.4.0 → 1.4.1，与 git 历史最新版本号（cfc62d1 v1.4.0）衔接无跳号、无回退。",
+        "该行是 Version 属性的完整替换，不存在重复 <Version> 节点（grep 全文件仅 1 处命中）。"
+      ]
+    },
+    "security_performance": {
+      "result": "pass",
+      "details": [
+        "纯版本号字符串替换，无代码路径、依赖、配置结构变化，无新增攻击面或性能影响；影响面如实限定为 Velopack 更新索引与「关于」显示。"
+      ]
+    },
+    "conventions": {
+      "result": "pass",
+      "details": [
+        "纯修复+架构加固升 patch 符合仓库惯例：git 历史先例 v1.3.1（36005e3，修复重启勾选回滚 1.3.0→1.3.1）、v1.1.5（55150d9，可读性适配+修复白底白字+18 条单测 1.1.4→1.1.5）均为修复/适配升 patch，与变更单引用一致。",
+        "不升 minor 判断成立：仓库 minor 均留给新用户能力/大特性（v1.4.0 网页链接条目、v1.3.0 全息面板堆、v1.2.0 配色全量重设计）；本批 config.json 按键写入+更新前冲刷为内部加固与修复，无新用户能力。",
+        "对照 v1.1.4（3cd8171）先例：即便观感整套替换也只升 patch，本单升 patch 属保守取法，不违反任何先例。"
+      ]
+    }
+  },
+  "issues": [],
+  "verdict": "pass",
+  "summary": "单行版本号变更与变更单完全一致：diff 仅 csproj L13 一处 1.4.0→1.4.1，变更表锚点/行号/新内容与 expect_after 逐字符吻合，现场核实 L13 无误。semver2 三段约束保持（1.4.1），版本与历史单调衔接。升 patch 符合仓库惯例（v1.3.1、v1.1.5 修复先例属实，minor 留给新用户能力的划分成立），tier S 判据全部满足，引用的 rollback.json 与 perkey-config-write.md 均存在。无缺陷。"
+}

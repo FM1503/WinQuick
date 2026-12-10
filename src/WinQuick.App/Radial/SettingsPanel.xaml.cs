@@ -39,17 +39,27 @@ namespace WinQuick.App.Radial;
 /// 而面板**需要激活** —— 热键录制与文本框都要键盘输入。
 /// 这会让轮盘失去焦点，由 OverlayController 的"焦点是否落在自己人身上"守卫兜住，
 /// 不会误关覆盖层。
+///
+/// **写入语义是按键的**：面板任何事件只提交自己那一个键，别的键由磁盘最新值保留
+/// （落盘处见 <c>ConfigStore.UpdateConfig</c>）。这是 PMX #9 定的架构约束 ——
+/// 面板以前是「读控件、组装整份 AppConfig、整体覆盖」，打开的这一刻与保存的那一刻之间
+/// 只要别处动过任何键（换肤、托盘自启、手改文件），那些改动都会被这份旧快照静默覆写。
+/// 面板甚至不需要知道 _original 是为了"沿用旧值"而存在了 —— 它只是显示用的那一份。
 /// </summary>
 public partial class SettingsPanel : Window
 {
     private const double DefaultDimOpacity = 0.4;
 
-    // 不能是 readonly：面板进程内复用、重开时会经 RefreshFrom 换上最新配置，
-    // _original 必须跟着换 —— 否则 BuildConfig 里沿用 _original 的字段
-    // （热键回退、皮肤/形态、悬停延迟）会按面板首次创建时的旧值写回。
+    // 不能是 readonly：面板进程内复用、重开时会经 RefreshFrom 换上最新配置。
+    // 它现在只用于「显示」与控制项的初值，**不再参与写回**（写入只提交被改的那一个键）；
+    // 但仍必须跟着换 —— 否则重开面板后显示的是上次打开时的旧状态。
     private AppConfig _original;
     private readonly Func<HotkeySpec, (bool Available, int ErrorCode)> _probeHotkey;
-    private readonly Action<AppConfig> _apply;
+
+    /// <summary>
+    /// 提交一条按键变更给宿主（预览 + 去抖落盘）。见类注释的「写入语义是按键的」。
+    /// </summary>
+    private readonly Action<Func<AppConfig, AppConfig>> _commit;
 
     private HotkeySpec? _pendingHotkey;
     private bool _capturing;
@@ -75,13 +85,13 @@ public partial class SettingsPanel : Window
     public SettingsPanel(
         AppConfig current,
         Func<HotkeySpec, (bool Available, int ErrorCode)> probeHotkey,
-        Action<AppConfig> applyConfig)
+        Action<Func<AppConfig, AppConfig>> commit)
     {
         InitializeComponent();
 
         _original = current;
         _probeHotkey = probeHotkey;
-        _apply = applyConfig;
+        _commit = commit;
 
         // 窗口级操作计数（--flicker-probe）。
         SurfaceOps.Watch(this, SurfaceOwner.Panel);
@@ -94,7 +104,7 @@ public partial class SettingsPanel : Window
 
         WireAccentFlyout();
 
-        LoadFrom(current, notify: false);
+        LoadFrom(current);
 
         AboutVersion.Text = $"版本 {Updates.UpdateChecker.CurrentVersion ?? "（开发运行）"}";
     }
@@ -149,7 +159,8 @@ public partial class SettingsPanel : Window
         if (available)
         {
             SetHotkeyStatus($"可用。正在切换到 {spec}。", isError: false);
-            ApplyAndPersist();
+            _commit(c => c with { Hotkey = _pendingHotkey?.ToString() ?? c.Hotkey });
+            SetFooter("改动已生效并自动保存。", isError: false);
             return;
         }
 
@@ -247,9 +258,12 @@ public partial class SettingsPanel : Window
 
     // ---------------------------------------------------------------- 初始化
 
-    private void LoadFrom(AppConfig config, bool notify)
+    private void LoadFrom(AppConfig config)
     {
-        _loading = !notify;
+        // 一直是 true：notify 参数已无 true 调用方（唯一的整份提交路径是「恢复默认」，
+        // 它自己调 _commit）。留着 notify:true 就会在 _loading=false 下逐控件赋值、
+        // 每个控件各触发一次半截提交 —— 这个隐患类别随参数一起删掉。
+        _loading = true;
 
         _pendingHotkey = HotkeySpec.TryParse(config.Hotkey, out var spec, out _) && spec is not null
             ? spec
@@ -290,8 +304,6 @@ public partial class SettingsPanel : Window
         ShellMenuBox.IsChecked = config.ShellMenu;
 
         _loading = false;
-
-        if (notify) ApplyAndPersist();
     }
 
     /// <summary>
@@ -304,8 +316,19 @@ public partial class SettingsPanel : Window
     public void RefreshFrom(AppConfig config)
     {
         _original = config;
-        LoadFrom(config, notify: false);
+        LoadFrom(config);
     }
+
+    /// <summary>
+    /// 面板可见的每一项都提交一次。**只在「恢复默认」这一条路径上使用**：
+
+    /// <summary>动画三档：1 → 播放、2 → 不播放、其它（跟随系统）→ null。</summary>
+    private bool? ReadAnimationsEnabled() => AnimationsBox.SelectedIndex switch
+    {
+        1 => true,
+        2 => false,
+        _ => null,
+    };
 
     private void UpdateDimLabel(double? explicitValue) =>
         DimValue.Text = explicitValue is null
@@ -474,7 +497,8 @@ public partial class SettingsPanel : Window
         if (DimValue is null || _loading) return;
 
         UpdateDimLabel(null);
-        ApplyAndPersist();
+        _commit(c => c with { Appearance = c.Appearance with { DimOpacity = ReadDimOpacity() } });
+        SetFooter("改动已生效并自动保存。", isError: false);
     }
 
     // ---------------------------------------------------------------- 高亮色调色盘
@@ -651,7 +675,11 @@ public partial class SettingsPanel : Window
     {
         _accent = hex;
         SyncAccentVisual();
-        if (!_loading) ApplyAndPersist();
+        if (_loading) return;
+
+        // 拖拽中只提交颜色本身，不动「最近使用」—— 那是一串在松手时才该定下来的历史。
+        _commit(c => c with { Appearance = c.Appearance with { AccentColor = _accent } });
+        SetFooter("改动已生效并自动保存。", isError: false);
     }
 
     /// <summary>提交一次选择（点色格 / 默认 / 拖完松手 / hex 输完整）：进最近使用并应用。</summary>
@@ -660,7 +688,13 @@ public partial class SettingsPanel : Window
         _accent = hex;
         if (hex is not null) _recent = ColorMath.UpdateRecent(_recent, hex);
         SyncAccentVisual();
-        if (!_loading) ApplyAndPersist();
+        if (_loading) return;
+
+        _commit(c => c with
+        {
+            Appearance = c.Appearance with { AccentColor = _accent, RecentAccentColors = _recent },
+        });
+        SetFooter("改动已生效并自动保存。", isError: false);
     }
 
     /// <summary>色块按钮与 hex 回显同步当前 _accent。</summary>
@@ -690,13 +724,15 @@ public partial class SettingsPanel : Window
     private void OnAnimationsChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (_loading) return;
-        ApplyAndPersist();
+        _commit(c => c with { Behavior = c.Behavior with { AnimationsEnabled = ReadAnimationsEnabled() } });
+        SetFooter("改动已生效并自动保存。", isError: false);
     }
 
     private void OnHideOnFocusLossChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        ApplyAndPersist();
+        _commit(c => c with { Behavior = c.Behavior with { HideOnFocusLoss = HideOnFocusLossBox.IsChecked == true } });
+        SetFooter("改动已生效并自动保存。", isError: false);
     }
 
     /// <summary>
@@ -708,7 +744,8 @@ public partial class SettingsPanel : Window
     private void OnShellMenuChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        ApplyAndPersist();
+        _commit(c => c with { ShellMenu = ShellMenuBox.IsChecked == true });
+        SetFooter("改动已生效并自动保存。", isError: false);
     }
 
     private void OnAutoStartChanged(object sender, RoutedEventArgs e)
@@ -727,13 +764,19 @@ public partial class SettingsPanel : Window
             return;
         }
 
-        ApplyAndPersist();
+        // 注册表是事实来源（托盘菜单也直写它）；配置里的 autoStart 只是**首启种子**
+        // （见 ResidentHost.Start 只在 DefaultsWereCreated 时按它写注册表）。
+        // 这里仍把值记进配置，是为了让「换一台机器/重装后恢复」时勾选状态还在 ——
+        // 但它不参与运行期判断，不要把它当成第二处真源。
+        _commit(c => c with { Startup = c.Startup with { AutoStart = AutoStartBox.IsChecked == true } });
+        SetFooter("改动已生效并自动保存。", isError: false);
     }
 
     private void OnAutoUpdateChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        ApplyAndPersist();
+        _commit(c => c with { Updates = c.Updates with { AutoCheck = AutoUpdateBox.IsChecked == true } });
+        SetFooter("改动已生效并自动保存。", isError: false);
     }
 
     private async void OnCheckUpdateClick(object sender, RoutedEventArgs e)
@@ -1388,7 +1431,13 @@ public partial class SettingsPanel : Window
 
     private void OnResetClick(object sender, RoutedEventArgs e)
     {
-        LoadFrom(new AppConfig(), notify: true);
+        // 恢复默认是用户**显式**的整份重置动作，所以这里允许整份替换 ——
+        // 按键写入的约束是「任何操作只能动自己的键」，而这里用户的意图就是所有键。
+        //
+        // 先把控件摆到默认态（LoadFrom 全程 _loading=true，不会触发任何半截提交），
+        // 再单独提交一次全默认：只走一次 _commit，顺序固定、可预期。
+        LoadFrom(new AppConfig());
+        _commit(_ => new AppConfig());
         FooterStatus.Text = "已恢复为默认值。";
     }
 
@@ -1396,78 +1445,11 @@ public partial class SettingsPanel : Window
         CloseRequested?.Invoke(this, EventArgs.Empty);
 
     // ---------------------------------------------------------------- 应用
-
-    /// <summary>
-    /// 从当前控件组装配置，校验后立刻应用并（去抖）持久化。
-    ///
-    /// 校验失败时**只提示、不应用** —— 比如用户正在把延迟从 200 改成 300，
-    /// 中途会出现"3"这种瞬间的非法值，不能让它生效，也不能把配置写坏。
-    /// </summary>
-    private void ApplyAndPersist()
-    {
-        var config = BuildConfig();
-
-        if (config is null)
-        {
-            // 输入还不完整（比如延迟框是空的或半截数字）：保持现状，不动配置。
-            return;
-        }
-
-        var problems = config.Validate();
-        if (problems.Count > 0)
-        {
-            FooterStatus.Text = problems[0];
-            FooterStatus.Foreground = TokenResources.Brush("Color.Danger");
-            return;
-        }
-
-        FooterStatus.Text = "改动已生效并自动保存。";
-        FooterStatus.Foreground = TokenResources.Brush("Color.TextMuted");
-
-        _apply(config);
-    }
-
-    private AppConfig? BuildConfig()
-    {
-        // 高亮色来自调色盘（_accent 要么是完整 #RRGGBB、要么是 null），没有半截输入态。
-        return new AppConfig
-        {
-            Version = 1,
-            Hotkey = _pendingHotkey?.ToString() ?? _original.Hotkey,
-            AllowHookFallback = _original.AllowHookFallback,
-            ActiveMenu = _original.ActiveMenu,
-            Appearance = new AppearanceConfig
-            {
-                DimOpacity = ReadDimOpacity(),
-                AccentColor = _accent,
-                RecentAccentColors = _recent,
-                // 皮肤/形态不在本面板编辑（换装走皮肤面板），但必须沿用 _original：
-                // 漏掉会被 new 的默认 null 覆盖 —— 打开一次设置并保存，皮肤就被静默重置。
-                Skin = _original.Appearance.Skin,
-                Form = _original.Appearance.Form,
-            },
-            Behavior = new BehaviorConfig
-            {
-                // 悬停延迟的界面已删（悬停不再展开，这两项没有效果）。
-                // 沿用 _original 的值：老配置里的显式设置原样保留，不因为打开一次设置面板就被清掉。
-                HoverOpenDelayMs = _original.Behavior.HoverOpenDelayMs,
-                HoverCloseDelayMs = _original.Behavior.HoverCloseDelayMs,
-                AnimationsEnabled = AnimationsBox.SelectedIndex switch
-                {
-                    1 => true,
-                    2 => false,
-                    _ => null,
-                },
-                HideOnFocusLoss = HideOnFocusLossBox.IsChecked == true,
-                // 本面板没有这项控件，同样沿用 _original ——
-                // 漏键会让「空闲时换出工作集」的显式关闭在每次保存时被重置回默认（PMX #9 同族）。
-                TrimMemoryWhenIdle = _original.Behavior.TrimMemoryWhenIdle,
-            },
-            Startup = new StartupConfig { AutoStart = AutoStartBox.IsChecked == true },
-            Updates = new UpdateConfig { AutoCheck = AutoUpdateBox.IsChecked == true },
-            ShellMenu = ShellMenuBox.IsChecked == true,
-        };
-    }
+    //
+    // 以前这里有一个 ApplyAndPersist/BuildConfig 组合：**从控件组装整份 AppConfig** 再交出去。
+    // 它正是 PMX #9 丢键的机制 —— 组装出来的那份带着面板自己记住的皮肤、悬停延迟、
+    // 空闲换出等「本面板不编辑的键」，而它们随时可能已不是磁盘上的最新值。
+    // 现在每个 handler 只提交自己那一个键，别的键留给磁盘（见类注释）。
 
     private double? ReadDimOpacity() =>
         // 滑块回到默认值时写回 null，表示"沿用设计基线"。
@@ -1517,7 +1499,18 @@ public partial class SettingsPanel : Window
     /// <summary>接缝：当前最近使用列表。</summary>
     internal IReadOnlyList<string> RecentAccentColorsForTest => _recent;
 
-    internal void InvokeApplyForTest() => ApplyAndPersist();
+    /// <summary>
+    /// 探针用：走真实路径把那两个键按顺序提交（热键、再遮罩）。
+    /// 曾经的「一次应用写整份」已不存在 —— 这里只代表「用户先后改了两项」这一次操作序列。
+    /// </summary>
+    internal void InvokeApplyForTest()
+    {
+        _commit(c => c with { Hotkey = _pendingHotkey?.ToString() ?? c.Hotkey });
+        _commit(c => c with { Appearance = c.Appearance with { DimOpacity = ReadDimOpacity() } });
+    }
+
+    /// <summary>探针用：当前选中的高亮色（原始含 # 的形态；null = 默认）。</summary>
+    internal string? AccentForTest => _accent;
 
     /// <summary>探针用：把"用户拖过"这个状态直接按上（没法在探针里模拟真实的 DragMove）。</summary>
     internal void MarkPlacedByUserForTest() => PlacedByUser = true;
@@ -1534,7 +1527,4 @@ public partial class SettingsPanel : Window
     internal string HotkeyStatusTextForTest => HotkeyStatus.Text;
 
     internal string FooterStatusTextForTest => FooterStatus.Text;
-
-    internal AppConfig? BuildConfigForTest() => BuildConfig();
-
 }

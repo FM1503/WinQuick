@@ -678,8 +678,12 @@ public sealed class OverlayController : IDisposable
     /// <summary>设置面板正在显示。</summary>
     public bool IsSettingsOpen => _settingsPanel is { IsVisible: true };
 
-    /// <summary>设置面板里的改动需要被应用与持久化。参数是组装好的新配置。</summary>
-    public event EventHandler<AppConfig>? SettingsChanged;
+    /// <summary>
+    /// 设置面板里的改动需要被应用与持久化。承载的是**一条按键变更**（基底 → 改后的配置），
+    /// 而不是一份组装好的新配置快照 —— 宿主把它叠加到磁盘最新值上再落盘。
+    /// 传快照的旧签名会让「面板打开期间别处动过的键」被这份旧快照覆写（PMX #9）。
+    /// </summary>
+    public event EventHandler<Func<AppConfig, AppConfig>>? SettingsMutated;
 
     /// <summary>
     /// 用户在皮肤面板里选了一套皮肤/形态。由常驻方负责落盘并让轮盘重建。
@@ -1102,7 +1106,7 @@ public sealed class OverlayController : IDisposable
         var panel = new SettingsPanel(
             _settings,
             probeHotkey: spec => _settingsPanelProbe(spec),
-            applyConfig: config => SettingsChanged?.Invoke(this, config));
+            commit: mutation => SettingsMutated?.Invoke(this, mutation));
 
         panel.CloseRequested += (_, _) => CloseSettings();
         panel.SkinRequested += (_, _) => OpenSkinPanel();

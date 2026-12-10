@@ -44,7 +44,10 @@ public partial class SettingsPanel : Window
 {
     private const double DefaultDimOpacity = 0.4;
 
-    private readonly AppConfig _original;
+    // 不能是 readonly：面板进程内复用、重开时会经 RefreshFrom 换上最新配置，
+    // _original 必须跟着换 —— 否则 BuildConfig 里沿用 _original 的字段
+    // （热键回退、皮肤/形态、悬停延迟）会按面板首次创建时的旧值写回。
+    private AppConfig _original;
     private readonly Func<HotkeySpec, (bool Available, int ErrorCode)> _probeHotkey;
     private readonly Action<AppConfig> _apply;
 
@@ -289,6 +292,19 @@ public partial class SettingsPanel : Window
         _loading = false;
 
         if (notify) ApplyAndPersist();
+    }
+
+    /// <summary>
+    /// 重开面板时用当前配置刷新整块面板。
+    /// 面板是进程内复用的（OverlayController 里 ??= 只建一次），而配置可能在面板关着时
+    /// 被换肤、热重载或手改 config.json 动过 —— 不刷新的话，面板显示的是旧状态，
+    /// 之后任意一次「改动即保存」都会把旧值整份写回（PMX #9：勾选被静默回滚的掩盖面）。
+    /// 只在面板不可见时调用（OverlayController.OpenSettings 已保证）。
+    /// </summary>
+    public void RefreshFrom(AppConfig config)
+    {
+        _original = config;
+        LoadFrom(config, notify: false);
     }
 
     private void UpdateDimLabel(double? explicitValue) =>
@@ -1443,6 +1459,9 @@ public partial class SettingsPanel : Window
                     _ => null,
                 },
                 HideOnFocusLoss = HideOnFocusLossBox.IsChecked == true,
+                // 本面板没有这项控件，同样沿用 _original ——
+                // 漏键会让「空闲时换出工作集」的显式关闭在每次保存时被重置回默认（PMX #9 同族）。
+                TrimMemoryWhenIdle = _original.Behavior.TrimMemoryWhenIdle,
             },
             Startup = new StartupConfig { AutoStart = AutoStartBox.IsChecked == true },
             Updates = new UpdateConfig { AutoCheck = AutoUpdateBox.IsChecked == true },

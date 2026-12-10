@@ -989,6 +989,9 @@ public sealed class OverlayController : IDisposable
         if (IsSettingsOpen) return;
 
         _settingsPanel ??= CreateSettingsPanel();
+        // 复用面板时要换成当前配置：面板关着期间可能被换肤、热重载或手改 config.json 动过，
+        // 不刷新的话面板显示旧状态，之后任意一次「改动即保存」都会把旧值整份写回（PMX #9）。
+        _settingsPanel.RefreshFrom(_settings);
 
         // 面板可能是在另一个桌面上开的（它是常驻复用的窗口，不重建）。
         VirtualDesktop.MoveAllToCurrentDesktop([_settingsPanel.HandleValue]);

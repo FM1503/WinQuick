@@ -661,6 +661,11 @@ public sealed class ResidentHost : IDisposable
     {
         var problems = _config.LastProblems;
 
+        // 热重载后配置已是新值，设置面板的创建基底（_settings）必须跟上 ——
+        // 否则手改配置或外部改动后，下一次打开面板仍按旧值建，
+        // 面板的任何保存都会把旧值写回去（PMX #9 的掩盖面之二）。
+        _overlay.SetSettingsSource(_config.Config);
+
         // 请求也可能是**由这次重载带来的**：常驻实例在监视配置目录，
         // 右键菜单那个短命进程把请求写进目录后，正是靠这次重载把它送进来。
         ApplyPendingShellRequest();
@@ -799,9 +804,14 @@ public sealed class ResidentHost : IDisposable
         // TokenStore.Current，而轮盘把令牌缓存在自己身上，所以必须显式重建。
         _overlay.RebuildForAppearance(form);
 
-        _pendingSettings = _config.Config with
+        // 基底必须优先取 _pendingSettings，而不是直接用 _config.Config：
+        // 设置面板的改动先落到 _pendingSettings，要等 500ms 去抖才写盘并刷新 _config.Config；
+        // 若这里拿 _config.Config 当基底，去抖窗内的勾选改动会被这份换肤快照静默覆盖
+        // （updates.autoCheck 被写回旧值，面板却仍显示已勾 —— 重启才穿帮）。PMX #9 的根因。
+        var basis = _pendingSettings ?? _config.Config;
+        _pendingSettings = basis with
         {
-            Appearance = _config.Config.Appearance with { Skin = skinId, Form = RingForms.IdOf(form) },
+            Appearance = basis.Appearance with { Skin = skinId, Form = RingForms.IdOf(form) },
         };
         _saveDebounce.Stop();
         _saveDebounce.Start();

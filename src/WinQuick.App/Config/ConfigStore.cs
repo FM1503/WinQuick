@@ -416,10 +416,16 @@ public sealed class ConfigStore : IDisposable
                 "animationsEnabled": {{Bool(config.Behavior.AnimationsEnabled)}},
 
                 // 覆盖层失去焦点时是否关闭。
-                "hideOnFocusLoss": {{Bool(config.Behavior.HideOnFocusLoss)}}
+                "hideOnFocusLoss": {{Bool(config.Behavior.HideOnFocusLoss)}},
+
+                // 空闲时是否把工作集换出（省内存，代价是下次唤出略慢）。
+                // 模板漏键的话每次保存都会丢掉用户的显式关闭，重启回默认开。
+                "trimMemoryWhenIdle": {{Bool(config.Behavior.TrimMemoryWhenIdle)}}
               },
 
-              "shellMenu": true,
+              // 文件右键菜单集成开关。不能硬编码 true：设置面板读的是 config.ShellMenu，
+              // 写侧硬编码的话用户取消勾选永远存不下来、重启就复活（与 PMX #9 同族）。
+              "shellMenu": {{Bool(config.ShellMenu)}},
 
               "startup": {
                 // 是否开机自启。改这里不会立刻写入注册表 ——

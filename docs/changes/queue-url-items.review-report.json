@@ -1,0 +1,18 @@
+{
+  "verdict": "pass",
+  "issues": [],
+  "summary": {
+    "p0": 0,
+    "p1": 0,
+    "p2": 0,
+    "toolCalls": 14,
+    "coverage": "七文件 diff 全量审读；定向核实了 SystemLocationPicker 的 Choose/Closed/_modalOpening 钩子、OverlayController.PickMenuItemForAdd 的 _modalDialogDepth 加减账、ProgramPicker.Pick 钩子用法、ActionExecutor 的 url 分支与 LaunchQueues 的动作往返。未细看：XAML 视觉样式细节、SettingsPanel 图标兜底（diff 外，按变更单引用采信）。",
+    "unverified": [
+      "选择器会话的 _modalDialogDepth 在既有纯取消路径（不开任何子对话框直接 Esc）本就净 -1，新代码成功路径的最终深度与之一致，未能完全确认该既有 -1 是否为设计容忍值（非本次 diff 引入）。"
+    ],
+    "outOfScope": [
+      "SystemLocationPicker 既有路径的模态深度记账：开过文件对话框的会话净 0、纯取消会话净 -1，差异在改动前已存在（OnBrowseClick 给 ProgramPicker 传空 closed 回调 + Closed 钩子单次递减的组合）。",
+      "UrlEntry.TryNormalize(\"mailto:a@b.com\") 无「://」会补成 https://mailto:a@b.com 并通过校验（userinfo=mailto:），得到一个能打开但语义奇怪的 https URL——非安全问题，白名单保证输出 scheme 恒为 http/https。"
+    ]
+  }
+}
